@@ -15,7 +15,6 @@ $capsule->addConnection([
     'prefix' => '',
 ]);
 
-
 // Make this Capsule instance available globally via static methods... (optional)
 $capsule->setAsGlobal();
 
