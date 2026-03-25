@@ -4,15 +4,17 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 
 $capsule = new Capsule;
 
+// Usamos el arreglo $config que se cargó previamente en bootstrap.php
 $capsule->addConnection([
-    'driver' => 'mysql',
-    'host' => 'localhost',
-    'database' => 'database',
-    'username' => 'root',
-    'password' => 'password',
-    'charset' => 'utf8',
-    'collation' => 'utf8_unicode_ci',
-    'prefix' => '',
+    'driver'    => 'pgsql',
+    'host'      => $config['database']['host'] ?? '127.0.0.1',
+    'port'      => $config['database']['port'] ?? '5432',
+    'database'  => $config['database']['dbname'] ?? 'inventarioutc',
+    'username'  => $config['database']['user'] ?? 'postgres',
+    'password'  => $config['database']['password'] ?? '',
+    'charset'   => 'utf8',
+    'prefix'    => '',
+    'schema'    => 'public',
 ]);
 
 // Make this Capsule instance available globally via static methods... (optional)
