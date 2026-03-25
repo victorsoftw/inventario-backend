@@ -2,7 +2,9 @@
 
 use app\controllers\ApiExampleController;
 use app\controllers\AuthController;
+use app\controllers\UsuarioController;
 use app\middlewares\SecurityHeadersMiddleware;
+use app\middlewares\JwtMiddleware;
 use flight\Engine;
 use flight\net\Router;
 
@@ -32,6 +34,15 @@ $router->group('', function(Router $router) use ($app) {
             $router->post('/login', [ new AuthController($app), 'login' ]);
             $router->post('/logout', [ new AuthController($app), 'logout' ]);
         });
+
+        // Módulo 2: Gestión de Usuarios
+        $router->group('/usuarios', function() use ($router, $app) {
+            $router->get('', [ new UsuarioController($app), 'index' ]);
+            $router->post('', [ new UsuarioController($app), 'store' ]);
+            $router->put('/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
+            $router->put('/@id:[0-9]+/password', [ new UsuarioController($app), 'changePassword' ]);
+            $router->delete('/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        }, [ JwtMiddleware::class ]);
 	});
 	
 }, [ SecurityHeadersMiddleware::class ]);
