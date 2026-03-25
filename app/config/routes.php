@@ -1,6 +1,7 @@
 <?php
 
 use app\controllers\ApiExampleController;
+use app\controllers\AuthController;
 use app\middlewares\SecurityHeadersMiddleware;
 use flight\Engine;
 use flight\net\Router;
@@ -21,10 +22,16 @@ $router->group('', function(Router $router) use ($app) {
 		echo '<h1>Hello world! Oh hey '.$name.'!</h1>';
 	});
 
-	$router->group('/api', function() use ($router) {
+	$router->group('/api', function() use ($router, $app) {
 		$router->get('/users', [ ApiExampleController::class, 'getUsers' ]);
 		$router->get('/users/@id:[0-9]', [ ApiExampleController::class, 'getUser' ]);
 		$router->post('/users/@id:[0-9]', [ ApiExampleController::class, 'updateUser' ]);
+
+        // Módulo 1: Autenticación y Control de Acceso
+        $router->group('/auth', function() use ($router, $app) {
+            $router->post('/login', [ new AuthController($app), 'login' ]);
+            $router->post('/logout', [ new AuthController($app), 'logout' ]);
+        });
 	});
 	
 }, [ SecurityHeadersMiddleware::class ]);
@@ -34,15 +41,7 @@ Flight::route('GET /api/user/profile', function() {
     $user = Flight::request()->data->user; // Establecido por el middleware
     Flight::json([
         'user_id' => $user->user_id,
-        'username' => $user->username,
-        'role' => $user->role
+        'email' => $user->email,
+        'rol' => $user->rol
     ]);
 })->addMiddleware(JwtMiddleware::class);
-
-// Proteger un grupo completo de rutas (¡más común!)
-Flight::group('/api', function() {
-    Flight::route('GET /users', function() { /* ... */ });
-    Flight::route('GET /posts', function() { /* ... */ });
-    Flight::route('POST /posts', function() { /* ... */ });
-    Flight::route('DELETE /posts/@id', function($id) { /* ... */ });
-}, [ JwtMiddleware::class ]); // ¡Todas las rutas en este grupo están protegidas!

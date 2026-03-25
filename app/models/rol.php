@@ -2,25 +2,23 @@
 
 namespace app\models;
 
-use flight\Engine;
 use Illuminate\Database\Eloquent\Model;
 
-class rol extends Model {
-    protected Engine $app;
+class Rol extends Model {
+    protected $table = 'roles';
+    
+    // Solo existe fecha_hora_registro en la BD, deshabilitamos timestamps
+    public $timestamps = false;
 
-    protected $table = 'rol';
-
-    protected $fillable =[
-        'id',
-        'nombre',
-        'descripcion',
-        'activo',
-        'creado_en',
-        'actualizado_en'
+    protected $fillable = [
+        'nombre', 'descripcion', 'permisos'
     ];
 
-    public function __construct($app) {
-        $this->app = $app;
+    protected $casts = [
+        'permisos' => 'array'
+    ];
+
+    public function usuarios() {
+        return $this->hasMany(Usuario::class, 'rol_id');
     }
-    
 }
