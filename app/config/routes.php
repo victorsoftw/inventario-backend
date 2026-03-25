@@ -39,7 +39,7 @@ $router->group('/api', function(Router $router) use ($app) {
     $router->group('/usuarios', function() use ($router, $app) {
         
         $router->get('', [ new UsuarioController($app), 'index' ]);
-        $router->post('', [ new UsuarioController($app), 'store' ]);
+        $router->post('/create', [ new UsuarioController($app), 'store' ]);
         $router->put('/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/@id:[0-9]+/password', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
