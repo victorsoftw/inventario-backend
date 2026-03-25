@@ -52,6 +52,13 @@ $router = $app->router();
  */
 require('routes.php');
 
+
+/*
+	Conexion Eloquent
+*/
+
+require 'database.php';
+
 // At this point, your app should have all the instructions it needs and it'll
 // "start" processing everything. This is where the magic happens.
 $app->start();

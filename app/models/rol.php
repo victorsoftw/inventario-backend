@@ -3,14 +3,21 @@
 namespace app\models;
 
 use flight\Engine;
+use Illuminate\Database\Eloquent\Model;
 
-class rol {
+class rol extends Model {
     protected Engine $app;
 
-    protected $id;
-    protected $nombre;
-    protected $descripcion;
-    protected $permisos;
+    protected $table = 'rol';
+
+    protected $fillable =[
+        'id',
+        'nombre',
+        'descripcion',
+        'activo',
+        'creado_en',
+        'actualizado_en'
+    ];
 
     public function __construct($app) {
         $this->app = $app;

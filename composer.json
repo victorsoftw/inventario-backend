@@ -26,6 +26,7 @@
         "firebase/php-jwt": "^7.0",
         "flightphp/core": "^3.0",
         "flightphp/runway": "^0.2 || ^1.1",
+        "illuminate/database": "^12.55",
         "tracy/tracy": "^2.9"
     },
     "config": {
