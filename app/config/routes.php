@@ -1,8 +1,10 @@
 <?php
 
 use app\controllers\AuthController;
-use app\middlewares\CorsMiddleware;
+use app\controllers\UsuarioController;
 use app\middlewares\SecurityHeadersMiddleware;
+use app\middlewares\JwtMiddleware;
+use app\middlewares\CorsMiddleware;
 use flight\Engine;
 use flight\net\Router;
 
@@ -32,15 +34,16 @@ $router->group('/api', function(Router $router) use ($app) {
     });
 
     // ========================================================================
-    // RUTAS PROTEGIDAS (Para próximos módulos: Roles, Catálogos, Bienes...)
+    // MÓDULO 2: GESTIÓN DE USUARIOS
     // ========================================================================
-    /* 
-    Ejemplo de cómo protegerás las siguientes rutas usando JwtMiddleware:
-    
-    $router->get('/perfil', function() {
-        $usuario = Flight::request()->data->user; // Extraído del token JWT
-        Flight::json(['mensaje' => 'Acceso Autorizado', 'data' => $usuario]);
-    })->addMiddleware(\JwtMiddleware::class);
-    */
+    $router->group('/usuarios', function() use ($router, $app) {
+        
+        $router->get('', [ new UsuarioController($app), 'index' ]);
+        $router->post('', [ new UsuarioController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
+        $router->put('/@id:[0-9]+/password', [ new UsuarioController($app), 'changePassword' ]);
+        $router->delete('/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        
+    }, [ JwtMiddleware::class ]); // Todas estas rutas están protegidas por JWT
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
