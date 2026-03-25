@@ -1,7 +1,7 @@
 <?php
 
-use app\controllers\ApiExampleController;
 use app\controllers\AuthController;
+use app\middlewares\CorsMiddleware;
 use app\middlewares\SecurityHeadersMiddleware;
 use flight\Engine;
 use flight\net\Router;
@@ -11,37 +11,36 @@ use flight\net\Router;
  * @var Engine $app
  */
 
-// This wraps all routes in the group with the SecurityHeadersMiddleware
-$router->group('', function(Router $router) use ($app) {
+// Grupo principal de la API (/api). 
+// Se aplican los middlewares de CORS (para el frontend) y Seguridad a todo lo que esté dentro.
+$router->group('/api', function(Router $router) use ($app) {
 
-	$router->get('/', function() use ($app) {
-		$app->render('welcome', [ 'message' => 'You are gonna do great things!' ]);
-	});
+    // ========================================================================
+    // MÓDULO 1: AUTENTICACIÓN Y CONTROL DE ACCESO
+    // ========================================================================
+    $router->group('/auth', function() use ($router, $app) {
+        
+        // Endpoint Front-end: [POST] /api/auth/login
+        // Body esperado (JSON): { "email": "...", "password": "..." }
+        // Objetivo: Validar credenciales y retornar token JWT.
+        $router->post('/login', [ new AuthController($app), 'login' ]);
 
-	$router->get('/hello-world/@name', function($name) {
-		echo '<h1>Hello world! Oh hey '.$name.'!</h1>';
-	});
+        // Endpoint Front-end: [POST] /api/auth/logout
+        // Objetivo: Retornar confirmación de cierre de sesión.
+        $router->post('/logout', [ new AuthController($app), 'logout' ]);
+        
+    });
 
-	$router->group('/api', function() use ($router, $app) {
-		$router->get('/users', [ ApiExampleController::class, 'getUsers' ]);
-		$router->get('/users/@id:[0-9]', [ ApiExampleController::class, 'getUser' ]);
-		$router->post('/users/@id:[0-9]', [ ApiExampleController::class, 'updateUser' ]);
+    // ========================================================================
+    // RUTAS PROTEGIDAS (Para próximos módulos: Roles, Catálogos, Bienes...)
+    // ========================================================================
+    /* 
+    Ejemplo de cómo protegerás las siguientes rutas usando JwtMiddleware:
+    
+    $router->get('/perfil', function() {
+        $usuario = Flight::request()->data->user; // Extraído del token JWT
+        Flight::json(['mensaje' => 'Acceso Autorizado', 'data' => $usuario]);
+    })->addMiddleware(\JwtMiddleware::class);
+    */
 
-        // Módulo 1: Autenticación y Control de Acceso
-        $router->group('/auth', function() use ($router, $app) {
-            $router->post('/login', [ new AuthController($app), 'login' ]);
-            $router->post('/logout', [ new AuthController($app), 'logout' ]);
-        });
-	});
-	
-}, [ SecurityHeadersMiddleware::class ]);
-
-// Proteger una ruta individual
-Flight::route('GET /api/user/profile', function() {
-    $user = Flight::request()->data->user; // Establecido por el middleware
-    Flight::json([
-        'user_id' => $user->user_id,
-        'email' => $user->email,
-        'rol' => $user->rol
-    ]);
-})->addMiddleware(JwtMiddleware::class);
+}, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
