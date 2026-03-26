@@ -36,8 +36,7 @@ $router->group('/api', function(Router $router) use ($app) {
     // ========================================================================
     // MÓDULO 2: GESTIÓN DE USUARIOS
     // ========================================================================
-    $router->group('/usuarios', function() use ($router, $app) {
-        
+    $router->group('/administrador', function() use ($router, $app) {
         $router->get('/obtener', [ new UsuarioController($app), 'index' ]);
         $router->post('/crear', [ new UsuarioController($app), 'store' ]);
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
