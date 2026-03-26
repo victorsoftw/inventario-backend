@@ -2,6 +2,9 @@
 
 use app\controllers\AuthController;
 use app\controllers\UsuarioController;
+use app\controllers\AdscripcionController;
+use app\controllers\EdificioController;
+use app\controllers\EspacioController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -44,5 +47,33 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->delete('/eliminar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
         
     }, [ JwtMiddleware::class ]); // Todas estas rutas están protegidas por JWT
+
+    // ========================================================================
+    // MÓDULO 4: ESTRUCTURA FÍSICA
+    // ========================================================================
+    $router->group('/estructura', function() use ($router, $app) {
+        
+        // --- Adscripciones ---
+        $router->get('/adscripciones', [ new AdscripcionController($app), 'index' ]);
+        $router->post('/adscripciones', [ new AdscripcionController($app), 'store' ]);
+        $router->put('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'update' ]);
+        $router->delete('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'destroy' ]);
+
+        // --- Edificios ---
+        $router->get('/edificios', [ new EdificioController($app), 'index' ]);
+        $router->post('/edificios', [ new EdificioController($app), 'store' ]);
+        $router->put('/edificios/@id:[0-9]+', [ new EdificioController($app), 'update' ]);
+        $router->delete('/edificios/@id:[0-9]+', [ new EdificioController($app), 'destroy' ]);
+
+        // --- Espacios ---
+        $router->get('/espacios', [ new EspacioController($app), 'index' ]);
+        $router->post('/espacios', [ new EspacioController($app), 'store' ]);
+        $router->put('/espacios/@id:[0-9]+', [ new EspacioController($app), 'update' ]);
+        $router->delete('/espacios/@id:[0-9]+', [ new EspacioController($app), 'destroy' ]);
+        
+        // Asignar Responsable
+        $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
+
+    }, [ JwtMiddleware::class ]); // Protección JWT para Estructura
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
