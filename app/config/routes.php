@@ -2,6 +2,8 @@
 
 use app\controllers\AuthController;
 use app\controllers\UsuarioController;
+use app\controllers\CatalogoController;
+use app\controllers\MarcaModeloController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -42,7 +44,29 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/eliminar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+    });    
+    // ========================================================================
+    // MÓDULO 3: GESTIÓN DE CATÁLOGOS
+    // ========================================================================
+    $router->group('/catalogos', function() use ($router, $app) {
         
-    }, [ JwtMiddleware::class ]); // Todas estas rutas están protegidas por JWT
+        // Series
+        $router->get('/series', [ new CatalogoController($app), 'getSeries' ]);
+        $router->post('/series', [ new CatalogoController($app), 'storeSerie' ]);
+        
+        // Familias
+        $router->get('/familias', [ new CatalogoController($app), 'getFamilias' ]);
+        $router->post('/familias', [ new CatalogoController($app), 'storeFamilia' ]);
+        
+        // Artículos
+        $router->get('/articulos', [ new CatalogoController($app), 'getArticulos' ]);
+        $router->post('/articulos', [ new CatalogoController($app), 'storeArticulo' ]);
+
+        // Marcas y Modelos
+        $router->get('/marcas', [ new MarcaModeloController($app), 'getMarcas' ]);
+        $router->post('/marcas', [ new MarcaModeloController($app), 'storeMarca' ]);
+        $router->get('/modelos', [ new MarcaModeloController($app), 'getModelos' ]);
+        $router->post('/modelos', [ new MarcaModeloController($app), 'storeModelo' ]);
+    }, [ JwtMiddleware::class ]); // Módulo 3 protegido por JWT
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
