@@ -7,11 +7,11 @@ $capsule = new Capsule;
 // Usamos el arreglo $config que se cargó previamente en bootstrap.php
 $capsule->addConnection([
     'driver'    => 'pgsql',
-    'host'      => $config['database']['host'] ?? '127.0.0.1',
+    'host'      => $config['database']['host'] ?? '100.91.171.36',
     'port'      => $config['database']['port'] ?? '5432',
     'database'  => $config['database']['dbname'] ?? 'inventarioutc',
     'username'  => $config['database']['user'] ?? 'postgres',
-    'password'  => $config['database']['password'] ?? '',
+    'password'  => $config['database']['password'] ?? 'Cholo8756',
     'charset'   => 'utf8',
     'prefix'    => '',
     'schema'    => 'public',

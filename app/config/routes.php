@@ -42,7 +42,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/create', [ new UsuarioController($app), 'store' ]);
         $router->put('/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/@id:[0-9]+/password', [ new UsuarioController($app), 'changePassword' ]);
-        $router->delete('/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        $router->delete('/delete/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
         
     }, [ JwtMiddleware::class ]); // Todas estas rutas están protegidas por JWT
 
