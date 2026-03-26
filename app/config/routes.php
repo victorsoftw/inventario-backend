@@ -38,11 +38,11 @@ $router->group('/api', function(Router $router) use ($app) {
     // ========================================================================
     $router->group('/usuarios', function() use ($router, $app) {
         
-        $router->get('', [ new UsuarioController($app), 'index' ]);
-        $router->post('/create', [ new UsuarioController($app), 'store' ]);
-        $router->put('/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
-        $router->put('/@id:[0-9]+/password', [ new UsuarioController($app), 'changePassword' ]);
-        $router->delete('/delete/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        $router->get('/obtener', [ new UsuarioController($app), 'index' ]);
+        $router->post('/crear', [ new UsuarioController($app), 'store' ]);
+        $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
+        $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
+        $router->delete('/eliminar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
         
     }, [ JwtMiddleware::class ]); // Todas estas rutas están protegidas por JWT
 
