@@ -46,8 +46,9 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/crear', [ new UsuarioController($app), 'store' ]);
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
-        $router->delete('/eliminar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
     });    
+    
     // ========================================================================
     // MÓDULO 3: GESTIÓN DE CATÁLOGOS
     // ========================================================================
@@ -56,20 +57,32 @@ $router->group('/api', function(Router $router) use ($app) {
         // Series
         $router->get('/series', [ new CatalogoController($app), 'getSeries' ]);
         $router->post('/series', [ new CatalogoController($app), 'storeSerie' ]);
+        $router->put('/series/@id:[0-9]+', [ new CatalogoController($app), 'updateSerie' ]);
+        $router->delete('/series/@id:[0-9]+', [ new CatalogoController($app), 'destroySerie' ]);
         
         // Familias
         $router->get('/familias', [ new CatalogoController($app), 'getFamilias' ]);
         $router->post('/familias', [ new CatalogoController($app), 'storeFamilia' ]);
+        $router->put('/familias/@id:[0-9]+', [ new CatalogoController($app), 'updateFamilia' ]);
+        $router->delete('/familias/@id:[0-9]+', [ new CatalogoController($app), 'destroyFamilia' ]);
         
         // Artículos
         $router->get('/articulos', [ new CatalogoController($app), 'getArticulos' ]);
         $router->post('/articulos', [ new CatalogoController($app), 'storeArticulo' ]);
+        $router->put('/articulos/@id:[0-9]+', [ new CatalogoController($app), 'updateArticulo' ]);
+        $router->delete('/articulos/@id:[0-9]+', [ new CatalogoController($app), 'destroyArticulo' ]);
 
-        // Marcas y Modelos
+        // Marcas   
         $router->get('/marcas', [ new MarcaModeloController($app), 'getMarcas' ]);
         $router->post('/marcas', [ new MarcaModeloController($app), 'storeMarca' ]);
+        $router->put('/marcas/@id:[0-9]+', [ new MarcaModeloController($app), 'updateMarca' ]);
+        $router->delete('/marcas/@id:[0-9]+', [ new MarcaModeloController($app), 'destroyMarca' ]);
+        
+        // Modelos
         $router->get('/modelos', [ new MarcaModeloController($app), 'getModelos' ]);
         $router->post('/modelos', [ new MarcaModeloController($app), 'storeModelo' ]);
+        $router->put('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'updateModelo' ]);
+        $router->delete('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'destroyModelo' ]);
     }, [ JwtMiddleware::class ]); // Módulo 3 protegido por JWT
 
     // ========================================================================
