@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Prestamo extends Model {
     protected $table = 'prestamos';
-    public $timestamps = false; // Usa fecha_hora_registro y custom dates
+    public $timestamps = false;
 
     protected $fillable = [
         'folio',
@@ -22,15 +22,22 @@ class Prestamo extends Model {
         'responsable_externo',
         'descripcion_bienes',
         'lugar_entrega',
+        'fecha_solicitud',
+        'fecha_prestamo',
         'fecha_devolucion_est',
+        'fecha_devolucion_real',
         'estado',
+        'pdf_generado',
+        'pdf_ruta',
         'observaciones'
     ];
 
     protected $casts = [
         'destino_externo' => 'boolean',
-        'pdf_generado' => 'boolean'
+        'pdf_generado'    => 'boolean',
     ];
+
+    // --- Relaciones ---
 
     public function solicitante() {
         return $this->belongsTo(Usuario::class, 'solicitante_id');
@@ -38,6 +45,10 @@ class Prestamo extends Model {
 
     public function receptor() {
         return $this->belongsTo(Usuario::class, 'receptor_id');
+    }
+
+    public function autorizadoPor() {
+        return $this->belongsTo(Usuario::class, 'autorizado_por_id');
     }
 
     public function espacioOrigen() {
@@ -48,8 +59,11 @@ class Prestamo extends Model {
         return $this->belongsTo(Espacio::class, 'espacio_destino_id');
     }
 
-    // Un préstamo tiene muchos bienes listados en él
-    public function bienesPrestados() {
+    public function bienes() {
         return $this->hasMany(PrestamoBien::class, 'prestamo_id');
+    }
+
+    public function notificaciones() {
+        return $this->hasMany(Notificacion::class, 'prestamo_id');
     }
 }

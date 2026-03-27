@@ -21,7 +21,6 @@ class PrestamoBien extends Model {
         return $this->belongsTo(Prestamo::class, 'prestamo_id');
     }
 
-    // Falta el modelo Bien.php en esta fase, pero dejamos la relación lista para conectar con el trabajo del Dev B
     public function bien() {
         return $this->belongsTo(Bien::class, 'bien_id');
     }

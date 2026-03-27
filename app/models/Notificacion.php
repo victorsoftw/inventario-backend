@@ -15,20 +15,21 @@ class Notificacion extends Model {
         'titulo',
         'mensaje',
         'leida',
+        'fecha_leida',
         'canal',
         'email_enviado'
     ];
 
     protected $casts = [
-        'leida' => 'boolean',
-        'email_enviado' => 'boolean'
+        'leida'         => 'boolean',
+        'email_enviado' => 'boolean',
     ];
-
-    public function destinatario() {
-        return $this->belongsTo(Usuario::class, 'destinatario_id');
-    }
 
     public function prestamo() {
         return $this->belongsTo(Prestamo::class, 'prestamo_id');
+    }
+
+    public function destinatario() {
+        return $this->belongsTo(Usuario::class, 'destinatario_id');
     }
 }

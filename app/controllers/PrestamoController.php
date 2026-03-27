@@ -5,7 +5,7 @@ namespace app\controllers;
 use flight\Engine;
 use app\models\Prestamo;
 use app\models\PrestamoBien;
-// app\models\Bien asume que el Dev B creará este modelo. Se usa para verificar inventario.
+use app\models\Bien;
 use Illuminate\Database\Capsule\Manager as DB;
 use Exception;
 
@@ -17,198 +17,247 @@ class PrestamoController {
     }
 
     /**
-     * RF-032 / RF-074: Listar préstamos con filtros
+     * RF-032: Listar préstamos con filtros
+     * GET /api/prestamos
      */
     public function index() {
         $request = $this->app->request();
-        
-        // Traemos información valiosa vinculada al préstamo
-        $query = Prestamo::with(['solicitante', 'receptor', 'espacioOrigen', 'espacioDestino']);
 
-        // Filtros básicos
-        if (isset($request->query['estado'])) {
+        $query = Prestamo::with([
+            'solicitante:id,nombre,apellidos',
+            'receptor:id,nombre,apellidos',
+            'autorizadoPor:id,nombre,apellidos',
+            'espacioOrigen:id,nombre',
+            'espacioDestino:id,nombre',
+            'bienes.bien:id,num_inventario,descripcion'
+        ]);
+
+        // Filtro por estado (pendiente, aprobado, rechazado, activo, devuelto, vencido)
+        if (!empty($request->query['estado'])) {
             $query->where('estado', $request->query['estado']);
         }
-        
-        if (isset($request->query['tipo_prestamo'])) {
+
+        // Filtro por tipo (administrativo, entre_profesores)
+        if (!empty($request->query['tipo_prestamo'])) {
             $query->where('tipo_prestamo', $request->query['tipo_prestamo']);
         }
 
-        // Simulación: Middleware de rol que te inyecta si es profesor
-        // Si el usuario logueado manda "mi_usuario_id", filtramos para que solo vea los de él
-        if (isset($request->query['mi_usuario_id'])) {
-            $userId = $request->query['mi_usuario_id'];
-            $query->where(function($q) use ($userId) {
-                $q->where('solicitante_id', $userId)
-                  ->orWhere('receptor_id', $userId);
-            });
+        // Filtro por solicitante
+        if (!empty($request->query['solicitante_id'])) {
+            $query->where('solicitante_id', $request->query['solicitante_id']);
         }
 
-        $prestamos = $query->get();
+        $prestamos = $query->orderBy('fecha_solicitud', 'desc')->get();
 
         return $this->app->json(['data' => $prestamos], 200);
     }
 
     /**
-     * RF-070: Registrar Solicitud de préstamo (con transacciones)
+     * RF-070 / RF-073: Crear nueva solicitud de préstamo
+     * El trigger trg_notificar_prestamo_profesor se dispara automáticamente en la BD
+     * cuando tipo_prestamo = 'entre_profesores'.
+     * POST /api/prestamos
+     * Body: { tipo_prestamo, solicitante_id, receptor_id?, espacio_origen_id,
+     *         fecha_devolucion_est, descripcion_bienes, bienes: [{bien_id, condicion_salida}] }
      */
     public function store() {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['tipo_prestamo']) || empty($data['solicitante_id']) || empty($data['fecha_devolucion_est']) || empty($data['bienes'])) {
-            return $this->app->json(['error' => 'Faltan campos mínimos requeridos (incluyendo el array de bienes)'], 400);
+        $required = ['tipo_prestamo', 'solicitante_id', 'fecha_devolucion_est'];
+        foreach ($required as $field) {
+            if (empty($data[$field])) {
+                return $this->app->json(['error' => "El campo $field es requerido"], 400);
+            }
         }
 
-        // Inicia transacción en BD
-        DB::beginTransaction();
+        // Para préstamos entre profesores es obligatorio indicar el receptor
+        if ($data['tipo_prestamo'] === 'entre_profesores' && empty($data['receptor_id'])) {
+            return $this->app->json(['error' => 'El receptor_id es obligatorio para préstamos entre profesores'], 400);
+        }
+
+        if (empty($data['bienes']) || !is_array($data['bienes'])) {
+            return $this->app->json(['error' => 'Debes incluir al menos un bien en el préstamo'], 400);
+        }
 
         try {
-            // Generar un folio único
-            $folio = 'PR-' . date('Ymd-Hi') . '-' . rand(100, 999);
+            DB::beginTransaction();
+
+            // Generar folio único: PREST-YYYYMMDD-XXXXX
+            $folio = 'PREST-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -5));
 
             $prestamo = new Prestamo();
-            $prestamo->folio = $folio;
-            $prestamo->tipo_prestamo = $data['tipo_prestamo']; // 'administrativo' o 'entre_profesores'
-            $prestamo->solicitante_id = $data['solicitante_id'];
+            $prestamo->folio              = $folio;
+            $prestamo->tipo_prestamo      = $data['tipo_prestamo'];
+            $prestamo->solicitante_id     = $data['solicitante_id'];
+            $prestamo->receptor_id        = $data['receptor_id'] ?? null;
+            $prestamo->espacio_origen_id  = $data['espacio_origen_id'] ?? null;
+            $prestamo->espacio_destino_id = $data['espacio_destino_id'] ?? null;
+            $prestamo->edificio_destino_id = $data['edificio_destino_id'] ?? null;
+            $prestamo->destino_externo    = $data['destino_externo'] ?? false;
+            $prestamo->destino_descripcion = $data['destino_descripcion'] ?? null;
+            $prestamo->responsable_externo = $data['responsable_externo'] ?? null;
+            $prestamo->descripcion_bienes  = $data['descripcion_bienes'] ?? null;
+            $prestamo->lugar_entrega      = $data['lugar_entrega'] ?? null;
             $prestamo->fecha_devolucion_est = $data['fecha_devolucion_est'];
-            $prestamo->estado = 'pendiente'; // Inician como pendientes para el RF-033
-
-            if (isset($data['receptor_id'])) $prestamo->receptor_id = $data['receptor_id'];
-            if (isset($data['espacio_origen_id'])) $prestamo->espacio_origen_id = $data['espacio_origen_id'];
-            if (isset($data['espacio_destino_id'])) $prestamo->espacio_destino_id = $data['espacio_destino_id'];
-            if (isset($data['observaciones'])) $prestamo->observaciones = $data['observaciones'];
-
+            $prestamo->observaciones      = $data['observaciones'] ?? null;
+            $prestamo->estado             = 'pendiente';
             $prestamo->save();
 
-            // Insertar los bienes asociados al préstamo
-            foreach ($data['bienes'] as $bienData) {
-                $prestamoBien = new PrestamoBien();
-                $prestamoBien->prestamo_id = $prestamo->id;
-                $prestamoBien->bien_id = $bienData['id'];
-                $prestamoBien->cantidad = isset($bienData['cantidad']) ? $bienData['cantidad'] : 1;
-                $prestamoBien->condicion_salida = isset($bienData['condicion_salida']) ? $bienData['condicion_salida'] : 'usable';
-                $prestamoBien->save();
-                
-                // Nota: Aquí se actualizaría el estado del $Bien si ya estuviera desarrollado por el Dev B.
+            // Insertar los bienes del préstamo
+            foreach ($data['bienes'] as $item) {
+                if (empty($item['bien_id'])) continue;
+                $pb = new PrestamoBien();
+                $pb->prestamo_id      = $prestamo->id;
+                $pb->bien_id          = $item['bien_id'];
+                $pb->condicion_salida = $item['condicion_salida'] ?? null;
+                $pb->observaciones    = $item['observaciones'] ?? null;
+                $pb->save();
             }
 
             DB::commit();
 
-            // El trigger de BD (trg_notificar_prestamo_profesor) generará automáticamente la notificación 
-            // a los admin/secretaria si el tipo es 'entre_profesores'.
+            // El trigger trg_notificar_prestamo_profesor ya insertó las notificaciones.
+            // Solo retornamos el préstamo creado con sus bienes.
+            $prestamo->load(['solicitante:id,nombre,apellidos', 'bienes.bien:id,num_inventario,descripcion']);
 
             return $this->app->json([
                 'message' => 'Solicitud de préstamo creada exitosamente',
-                'data' => $prestamo
+                'data'    => $prestamo
             ], 201);
-            
+
         } catch (Exception $e) {
-            DB::rollback();
-            return $this->app->json(['error' => 'Error al crear préstamo (Rollback ejecutado): ' . $e->getMessage()], 500);
+            DB::rollBack();
+            return $this->app->json(['error' => 'Error al crear préstamo: ' . $e->getMessage()], 500);
         }
     }
 
     /**
-     * RF-033: Aprobar Préstamo
+     * RF-033: Aprobar un préstamo
+     * PATCH /api/prestamos/{id}/aprobar
+     * Body: { autorizado_por_id, fecha_prestamo? }
      */
     public function aprobar($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['autorizado_por_id'])) {
-            return $this->app->json(['error' => 'Se requiere el ID del usuario que autoriza'], 400);
+        $prestamo = Prestamo::find($id);
+        if (!$prestamo) {
+            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
         }
 
-        $prestamo = Prestamo::find($id);
-        if (!$prestamo || $prestamo->estado !== 'pendiente') {
-            return $this->app->json(['error' => 'Préstamo no encontrado o ya procesado'], 404);
+        if ($prestamo->estado !== 'pendiente') {
+            return $this->app->json(['error' => 'Solo se pueden aprobar préstamos en estado pendiente'], 400);
+        }
+
+        if (empty($data['autorizado_por_id'])) {
+            return $this->app->json(['error' => 'El campo autorizado_por_id es requerido'], 400);
         }
 
         try {
-            $prestamo->estado = 'aprobado';
+            $prestamo->estado            = 'aprobado';
             $prestamo->autorizado_por_id = $data['autorizado_por_id'];
-            $prestamo->fecha_prestamo = date('Y-m-d H:i:s'); // Ya está en manos del usuario
+            $prestamo->fecha_prestamo    = $data['fecha_prestamo'] ?? date('Y-m-d H:i:s');
             $prestamo->save();
 
             return $this->app->json([
-                'message' => 'Préstamo aprobado exitosamente'
+                'message' => 'Préstamo aprobado exitosamente',
+                'data'    => $prestamo
             ], 200);
-
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al aprobar: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al aprobar préstamo: ' . $e->getMessage()], 500);
         }
     }
 
     /**
-     * RF-034: Rechazar Préstamo con motivo
+     * RF-034: Rechazar un préstamo con motivo
+     * PATCH /api/prestamos/{id}/rechazar
+     * Body: { autorizado_por_id, observaciones (motivo) }
      */
     public function rechazar($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['motivo'])) {
-            return $this->app->json(['error' => 'El motivo de rechazo es obligatorio (observaciones)'], 400);
+        $prestamo = Prestamo::find($id);
+        if (!$prestamo) {
+            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
         }
 
-        $prestamo = Prestamo::find($id);
-        if (!$prestamo || $prestamo->estado !== 'pendiente') {
-            return $this->app->json(['error' => 'Préstamo no encontrado o ya procesado'], 404);
+        if ($prestamo->estado !== 'pendiente') {
+            return $this->app->json(['error' => 'Solo se pueden rechazar préstamos en estado pendiente'], 400);
+        }
+
+        if (empty($data['autorizado_por_id']) || empty($data['observaciones'])) {
+            return $this->app->json(['error' => 'Se requiere autorizado_por_id y el motivo del rechazo (observaciones)'], 400);
         }
 
         try {
-            $prestamo->estado = 'rechazado';
-            // Agregamos el motivo al campo de observaciones sin borrar previas
-            $prestamo->observaciones = $prestamo->observaciones . "\n-- Rechazo: " . $data['motivo'];
-            
-            if (isset($data['autorizado_por_id'])) {
-                $prestamo->autorizado_por_id = $data['autorizado_por_id'];
-            }
+            $prestamo->estado            = 'rechazado';
+            $prestamo->autorizado_por_id = $data['autorizado_por_id'];
+            $prestamo->observaciones     = $data['observaciones'];
             $prestamo->save();
 
-            // Aquí se debería revertir el estado físico del 'bien' que había quedado 'aprobado' o separado
-
             return $this->app->json([
-                'message' => 'Préstamo rechazado con éxito'
+                'message' => 'Préstamo rechazado',
+                'data'    => $prestamo
             ], 200);
-
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al rechazar: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al rechazar préstamo: ' . $e->getMessage()], 500);
         }
     }
 
     /**
-     * RF-035: Devolver Préstamo
+     * RF-035: Registrar la devolución de un préstamo
+     * PATCH /api/prestamos/{id}/devolver
+     * Body: { bienes: [{bien_id, condicion_retorno, observaciones?}], observaciones? }
+     *
+     * Cambia el estado a 'devuelto' y registra la condición de retorno de cada bien.
+     * RF-036 / RF-037: la generación del PDF se hará en el Módulo 8 y se subirá a Google Drive.
      */
     public function devolver($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        // En caso de que reciban array de 'condicion_retorno' por cada bien
-        
-        DB::beginTransaction();
+        $prestamo = Prestamo::with('bienes')->find($id);
+        if (!$prestamo) {
+            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+        }
+
+        if (!in_array($prestamo->estado, ['aprobado', 'activo'])) {
+            return $this->app->json(['error' => 'Solo se pueden devolver préstamos aprobados o activos'], 400);
+        }
+
         try {
-            $prestamo = Prestamo::find($id);
-            if (!$prestamo || !in_array($prestamo->estado, ['aprobado', 'activo', 'vencido'])) {
-                return $this->app->json(['error' => 'El préstamo no está en un estado retornable'], 400);
+            DB::beginTransaction();
+
+            // Registrar condición de retorno de cada bien
+            if (!empty($data['bienes']) && is_array($data['bienes'])) {
+                foreach ($data['bienes'] as $itemDevuelto) {
+                    PrestamoBien::where('prestamo_id', $prestamo->id)
+                        ->where('bien_id', $itemDevuelto['bien_id'])
+                        ->update([
+                            'condicion_retorno' => $itemDevuelto['condicion_retorno'] ?? null,
+                            'observaciones'     => $itemDevuelto['observaciones'] ?? null,
+                        ]);
+                }
             }
 
-            $prestamo->estado = 'devuelto';
+            $prestamo->estado                = 'devuelto';
             $prestamo->fecha_devolucion_real = date('Y-m-d H:i:s');
+            if (!empty($data['observaciones'])) {
+                $prestamo->observaciones = $data['observaciones'];
+            }
             $prestamo->save();
-            
-            // RF-036 / RF-045: Lógica para generar PDF aquí (Módulo 8) 
-            // Esto lo verían después en la Fase 4.
 
             DB::commit();
 
             return $this->app->json([
-                'message' => 'Préstamo finalizado y marcado como devuelto'
+                'message' => 'Devolución registrada correctamente. Proceder a generar el PDF en Módulo 8.',
+                'data'    => $prestamo
             ], 200);
-
         } catch (Exception $e) {
-            DB::rollback();
-            return $this->app->json(['error' => 'Error al devolver préstamo: ' . $e->getMessage()], 500);
+            DB::rollBack();
+            return $this->app->json(['error' => 'Error al registrar devolución: ' . $e->getMessage()], 500);
         }
     }
 }

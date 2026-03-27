@@ -8,6 +8,8 @@ use app\controllers\AdscripcionController;
 use app\controllers\EdificioController;
 use app\controllers\EspacioController;
 use app\controllers\BienController;
+use app\controllers\PrestamoController;
+use app\controllers\NotificacionController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -122,6 +124,45 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('', [ new BienController($app), 'store' ]);
         $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]);
         $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]);
+    }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // MÓDULO 6: GESTIÓN DE PRÉSTAMOS
+    // ========================================================================
+    $router->group('/prestamos', function() use ($router, $app) {
+        // RF-032: Listar préstamos con filtros (estado, tipo, solicitante)
+        $router->get('', [ new PrestamoController($app), 'index' ]);
+
+        // RF-070 / RF-073: Crear solicitud de préstamo (entre_profesores genera notificación via trigger BD)
+        $router->post('', [ new PrestamoController($app), 'store' ]);
+
+        // RF-033: Aprobar préstamo
+        $router->patch('/@id:[0-9]+/aprobar', [ new PrestamoController($app), 'aprobar' ]);
+
+        // RF-034: Rechazar préstamo con motivo
+        $router->patch('/@id:[0-9]+/rechazar', [ new PrestamoController($app), 'rechazar' ]);
+
+        // RF-035: Registrar devolución
+        $router->patch('/@id:[0-9]+/devolver', [ new PrestamoController($app), 'devolver' ]);
+
+    }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // MÓDULO 7: NOTIFICACIONES
+    // ========================================================================
+    $router->group('/notificaciones', function() use ($router, $app) {
+        // RF-038: Listar notificaciones del usuario (?destinatario_id=X&leida=false)
+        $router->get('', [ new NotificacionController($app), 'index' ]);
+
+        // RF-039: Marcar una notificación como leída
+        $router->patch('/@id:[0-9]+/leer', [ new NotificacionController($app), 'marcarLeida' ]);
+
+        // Marcar TODAS como leídas (?destinatario_id=X)
+        $router->patch('/leer-todas', [ new NotificacionController($app), 'marcarTodasLeidas' ]);
+
+        // RF-040: Enviar email de notificación
+        $router->post('/enviar-email', [ new NotificacionController($app), 'enviarEmail' ]);
+
     }, [ JwtMiddleware::class ]);
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
