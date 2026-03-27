@@ -7,8 +7,7 @@ use app\controllers\MarcaModeloController;
 use app\controllers\AdscripcionController;
 use app\controllers\EdificioController;
 use app\controllers\EspacioController;
-use app\controllers\PrestamoController;
-use app\controllers\NotificacionController;
+use app\controllers\BienController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -116,26 +115,13 @@ $router->group('/api', function(Router $router) use ($app) {
     }, [ JwtMiddleware::class ]); // Protección JWT para Estructura
 
     // ========================================================================
-    // MÓDULO 6: PRÉSTAMOS
+    // MÓDULO 5: GESTIÓN DE BIENES
     // ========================================================================
-    $router->group('/prestamos', function() use ($router, $app) {
-        
-        $router->get('/', [ new PrestamoController($app), 'index' ]);
-        $router->post('/', [ new PrestamoController($app), 'store' ]);
-        $router->put('/@id:[0-9]+/aprobar', [ new PrestamoController($app), 'aprobar' ]);
-        $router->put('/@id:[0-9]+/rechazar', [ new PrestamoController($app), 'rechazar' ]);
-        $router->put('/@id:[0-9]+/devolver', [ new PrestamoController($app), 'devolver' ]);
-
-    }, [ JwtMiddleware::class ]); // Préstamos protegidos por JWT
-
-    // ========================================================================
-    // MÓDULO 7: NOTIFICACIONES
-    // ========================================================================
-    $router->group('/notificaciones', function() use ($router, $app) {
-        
-        $router->get('/', [ new NotificacionController($app), 'index' ]);
-        $router->put('/@id:[0-9]+/leida', [ new NotificacionController($app), 'marcarLeida' ]);
-
-    }, [ JwtMiddleware::class ]); // Notificaciones protegidas por JWT
+    $router->group('/bienes', function() use ($router, $app) {
+        $router->get('', [ new BienController($app), 'index' ]);
+        $router->post('', [ new BienController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]);
+        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]);
+    }, [ JwtMiddleware::class ]);
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
