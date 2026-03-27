@@ -7,6 +7,7 @@ use app\controllers\MarcaModeloController;
 use app\controllers\AdscripcionController;
 use app\controllers\EdificioController;
 use app\controllers\EspacioController;
+use app\controllers\BienController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -112,5 +113,15 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
 
     }, [ JwtMiddleware::class ]); // Protección JWT para Estructura
+
+    // ========================================================================
+    // MÓDULO 5: GESTIÓN DE BIENES
+    // ========================================================================
+    $router->group('/bienes', function() use ($router, $app) {
+        $router->get('', [ new BienController($app), 'index' ]);
+        $router->post('', [ new BienController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]);
+        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]);
+    }, [ JwtMiddleware::class ]);
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);
