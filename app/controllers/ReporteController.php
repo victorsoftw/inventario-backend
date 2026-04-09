@@ -1,0 +1,306 @@
+<?php
+
+namespace app\controllers;
+
+use flight\Engine;
+use app\models\Usuario;
+use app\models\Bien;
+use app\models\Prestamo;
+use app\services\PdfService;
+use app\services\ExcelService;
+use app\services\GoogleDriveService;
+use Exception;
+
+class ReporteController {
+    protected Engine $app;
+
+    public function __construct(Engine $app) {
+        $this->app = $app;
+    }
+
+    /**
+     * Renderiza una plantilla PHP capturando el output buffer con las variables inyectadas.
+     */
+    private function renderView(string $viewPath, array $vars): string {
+        extract($vars);
+        ob_start();
+        include $viewPath;
+        return ob_get_clean();
+    }
+
+    /**
+     * Helper que sube un archivo a Drive y elimina el temporal.
+     * Devuelve el link externo, o null si faltan credenciales.
+     */
+    private function subirADrive(string $localPath, string $filename, string $mime): ?string {
+        try {
+            $drive = new GoogleDriveService();
+            $link  = $drive->uploadFile($localPath, $filename, $mime);
+            if (file_exists($localPath)) unlink($localPath);
+            return $link;
+        } catch (Exception $e) {
+            if (file_exists($localPath)) unlink($localPath);
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------------
+    // RF-041: Resguardo Individual PDF
+    // GET /api/reportes/resguardo/{usuario_id}
+    // ----------------------------------------------------------------
+    public function resguardoIndividual($usuario_id) {
+        $usuario = Usuario::with('adscripcion')->find($usuario_id);
+        if (!$usuario) return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+
+        // Traer todos los bienes activos asignados al usuario
+        $bienesRaw = Bien::with(['modelo', 'marca', 'espacio'])
+            ->where('responsable_id', $usuario_id)
+            ->where('dado_de_baja', false)
+            ->get();
+
+        $bienes = $bienesRaw->map(function ($b) {
+            return [
+                'num_inventario' => $b->num_inventario,
+                'descripcion'    => $b->descripcion,
+                'modelo_nombre'  => $b->modelo->nombre ?? 'N/A',
+                'num_serie'      => $b->num_serie ?? 'S/N',
+                'costo'          => $b->costo,
+                'estado'         => $b->estado_fisico_oficial ?? $b->estado,
+                'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
+            ];
+        })->toArray();
+
+        $usuarioArr = [
+            'nombre'           => $usuario->nombre,
+            'apellidos'        => $usuario->apellidos,
+            'adscripcion_nombre' => $usuario->adscripcion->nombre ?? 'N/A',
+            'puesto'           => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
+            'num_adscripcion'  => $usuario->adscripcion->clave ?? 'N/A',
+            'num_resguardo'    => $usuario->num_resguardo ?? 'N/A',
+            'folio_siia'       => $usuario->folio_siia ?? 'N/A',
+        ];
+
+        $html = $this->renderView(
+            __DIR__ . '/../views/pdf_resguardo.php',
+            [
+                'usuario'         => $usuarioArr,
+                'bienes'          => $bienes,
+                'responsableArea' => 'MGTI. VLADIMIR IVAN GUTIERREZ MORALES',
+                'director'        => 'DIRECTOR GENERAL',
+            ]
+        );
+
+        $pdfService = new PdfService();
+        $pdfPath    = $pdfService->generateFromHtml($html, 'resguardo_' . $usuario_id);
+
+        // RF-045: Subir a Drive
+        $driveLink = $this->subirADrive($pdfPath, 'Resguardo_' . $usuario_id . '_' . date('Ymd') . '.pdf', 'application/pdf');
+
+        return $this->app->json([
+            'message'    => 'PDF de Resguardo Individual generado',
+            'drive_link' => $driveLink,
+            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
+        ], 200);
+    }
+
+    // ----------------------------------------------------------------
+    // RF-042: PDF Movimientos Internos
+    // POST /api/reportes/movimientos
+    // Body: { responsable_baja_id, responsable_alta_id, motivo, observaciones?, bien_ids[] }
+    // ----------------------------------------------------------------
+    public function movimientosInternos() {
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+
+        foreach (['responsable_baja_id', 'responsable_alta_id', 'motivo', 'bien_ids'] as $f) {
+            if (empty($data[$f])) return $this->app->json(['error' => "El campo '$f' es requerido"], 400);
+        }
+
+        $baja  = Usuario::with('adscripcion')->find($data['responsable_baja_id']);
+        $alta  = Usuario::with('adscripcion')->find($data['responsable_alta_id']);
+
+        if (!$baja || !$alta) return $this->app->json(['error' => 'Uno o más usuarios no encontrados'], 404);
+
+        $bienesRaw = Bien::with(['modelo', 'marca', 'espacio'])
+            ->whereIn('id', $data['bien_ids'])
+            ->get();
+
+        $bienes = $bienesRaw->map(fn($b) => [
+            'num_inventario' => $b->num_inventario,
+            'descripcion'    => $b->descripcion,
+            'modelo_nombre'  => $b->modelo->nombre ?? 'N/A',
+            'num_serie'      => $b->num_serie ?? 'S/N',
+            'marca_nombre'   => $b->marca->nombre ?? 'N/A',
+            'costo'          => $b->costo,
+            'num_factura'    => $b->num_factura ?? 'N/A',
+            'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
+        ])->toArray();
+
+        $toArr = fn($u) => [
+            'nombre'           => $u->nombre,
+            'apellidos'        => $u->apellidos,
+            'adscripcion_nombre' => $u->adscripcion->nombre ?? 'N/A',
+            'puesto'           => $u->puesto ?? 'PROFESOR',
+            'num_adscripcion'  => $u->adscripcion->clave ?? 'N/A',
+            'num_resguardo'    => $u->num_resguardo ?? 'N/A',
+            'folio_siia'       => $u->folio_siia ?? 'N/A',
+        ];
+
+        $html = $this->renderView(
+            __DIR__ . '/../views/pdf_movimientos.php',
+            [
+                'fecha'           => date('d/m/Y'),
+                'responsableBaja' => $toArr($baja),
+                'responsableAlta' => $toArr($alta),
+                'motivo'          => $data['motivo'],
+                'observaciones'   => $data['observaciones'] ?? null,
+                'bienes'          => $bienes,
+            ]
+        );
+
+        $pdfService = new PdfService();
+        $pdfPath    = $pdfService->generateFromHtml($html, 'movimientos_' . time());
+        $driveLink  = $this->subirADrive($pdfPath, 'Movimientos_' . date('Ymd') . '.pdf', 'application/pdf');
+
+        return $this->app->json([
+            'message'    => 'PDF de Movimientos Internos generado',
+            'drive_link' => $driveLink,
+            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
+        ], 200);
+    }
+
+    // ----------------------------------------------------------------
+    // RF-043 / RF-044: Inventario por Espacio o Edificio
+    // GET /api/reportes/inventario?tipo=espacio&id=1&formato=pdf
+    // GET /api/reportes/inventario?tipo=edificio&id=2&formato=excel
+    // ----------------------------------------------------------------
+    public function inventarioPorUbicacion() {
+        $request = $this->app->request();
+        $tipo    = $request->query['tipo']    ?? 'espacio';
+        $id      = $request->query['id']      ?? null;
+        $formato = $request->query['formato'] ?? 'pdf';
+
+        if (!$id) return $this->app->json(['error' => 'Parámetro id requerido (espacio o edificio)'], 400);
+
+        $query = Bien::with(['modelo', 'marca', 'articulo', 'espacio', 'responsable'])
+            ->where('dado_de_baja', false);
+
+        if ($tipo === 'espacio') {
+            $query->where('espacio_id', $id);
+        } else {
+            $query->where('edificio_id', $id);
+        }
+
+        $bienes = $query->get();
+
+        if ($formato === 'excel') {
+            $headers = ['No. Inventario', 'Descripción', 'Marca', 'Modelo', 'No. Serie', 'Costo', 'Estado', 'Ubicación', 'Responsable'];
+            $rows = $bienes->map(fn($b) => [
+                $b->num_inventario,
+                $b->descripcion,
+                $b->marca->nombre ?? 'N/A',
+                $b->modelo->nombre ?? 'N/A',
+                $b->num_serie ?? 'S/N',
+                number_format((float)($b->costo ?? 0), 2),
+                $b->estado,
+                $b->espacio->nombre ?? 'N/A',
+                ($b->responsable->nombre ?? '') . ' ' . ($b->responsable->apellidos ?? ''),
+            ])->toArray();
+
+            $excel    = new ExcelService();
+            $xlsPath  = $excel->generateTable($headers, $rows, "Inventario " . ucfirst($tipo), "inventario_{$tipo}_{$id}");
+            $driveLink = $this->subirADrive($xlsPath, "Inventario_{$tipo}_{$id}_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+            return $this->app->json([
+                'message'    => "Reporte Excel de inventario por $tipo generado",
+                'drive_link' => $driveLink,
+                'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
+            ], 200);
+
+        } else {
+            // Generar PDF tabular simple re-usando plantilla de resguardo
+            $bienesArr = $bienes->map(fn($b) => [
+                'num_inventario' => $b->num_inventario,
+                'descripcion'    => $b->descripcion,
+                'modelo_nombre'  => $b->modelo->nombre ?? 'N/A',
+                'num_serie'      => $b->num_serie ?? 'S/N',
+                'costo'          => $b->costo,
+                'estado'         => $b->estado,
+                'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
+            ])->toArray();
+
+            $titulo = "Inventario por " . ucfirst($tipo) . " #$id";
+            $html = $this->renderView(
+                __DIR__ . '/../views/pdf_resguardo.php',
+                [
+                    'usuario'         => ['nombre' => $titulo, 'apellidos' => '', 'adscripcion_nombre' => '', 'puesto' => '', 'num_adscripcion' => '', 'num_resguardo' => '', 'folio_siia' => ''],
+                    'bienes'          => $bienesArr,
+                    'responsableArea' => '',
+                    'director'        => '',
+                ]
+            );
+
+            $pdfService = new PdfService();
+            $pdfPath    = $pdfService->generateFromHtml($html, "inventario_{$tipo}_{$id}");
+            $driveLink  = $this->subirADrive($pdfPath, "Inventario_{$tipo}_{$id}_" . date('Ymd') . '.pdf', 'application/pdf');
+
+            return $this->app->json([
+                'message'    => "Reporte PDF de inventario por $tipo generado",
+                'drive_link' => $driveLink,
+                'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
+            ], 200);
+        }
+    }
+
+    // ----------------------------------------------------------------
+    // RF-036 + RF-037: PDF de Comprobante de Préstamo (completamos lo del Módulo 6)
+    // GET /api/reportes/prestamo/{prestamo_id}
+    // ----------------------------------------------------------------
+    public function comprobantePrestamo($prestamo_id) {
+        $prestamo = Prestamo::with([
+            'solicitante', 'receptor', 'autorizadoPor',
+            'bienes.bien.espacio', 'bienes.bien.marca', 'bienes.bien.modelo'
+        ])->find($prestamo_id);
+
+        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
+        $bienes = $prestamo->bienes->map(fn($pb) => [
+            'num_inventario' => $pb->bien->num_inventario ?? 'N/A',
+            'descripcion'    => $pb->bien->descripcion ?? 'N/A',
+            'modelo_nombre'  => $pb->bien->modelo->nombre ?? 'N/A',
+            'num_serie'      => $pb->bien->num_serie ?? 'S/N',
+            'marca_nombre'   => $pb->bien->marca->nombre ?? 'N/A',
+            'costo'          => $pb->bien->costo ?? 0,
+            'num_factura'    => $pb->bien->num_factura ?? 'N/A',
+            'espacio_nombre' => $pb->bien->espacio->nombre ?? 'N/A',
+        ])->toArray();
+
+        $html = $this->renderView(
+            __DIR__ . '/../views/pdf_movimientos.php',
+            [
+                'fecha'           => date('d/m/Y'),
+                'responsableBaja' => ['nombre' => $prestamo->solicitante->nombre ?? '', 'apellidos' => $prestamo->solicitante->apellidos ?? '', 'adscripcion_nombre' => 'N/A', 'puesto' => 'N/A', 'num_adscripcion' => 'N/A', 'num_resguardo' => 'N/A', 'folio_siia' => 'N/A'],
+                'responsableAlta' => ['nombre' => $prestamo->receptor->nombre ?? 'Sistema', 'apellidos' => $prestamo->receptor->apellidos ?? '', 'adscripcion_nombre' => 'N/A', 'puesto' => 'N/A', 'num_adscripcion' => 'N/A', 'num_resguardo' => 'N/A', 'folio_siia' => 'N/A'],
+                'motivo'          => 'prestamo',
+                'observaciones'   => $prestamo->observaciones,
+                'bienes'          => $bienes,
+            ]
+        );
+
+        $pdfService = new PdfService();
+        $pdfPath    = $pdfService->generateFromHtml($html, 'prestamo_' . $prestamo_id);
+        $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo->folio . '.pdf', 'application/pdf');
+
+        if ($driveLink) {
+            $prestamo->pdf_url = $driveLink;
+            $prestamo->save();
+        }
+
+        return $this->app->json([
+            'message'    => 'Comprobante de Préstamo generado',
+            'drive_link' => $driveLink,
+            'folio'      => $prestamo->folio,
+            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
+        ], 200);
+    }
+}

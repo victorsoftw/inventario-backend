@@ -15,7 +15,7 @@ class GoogleDriveService {
         $this->client = new Client();
         
         // Ruta donde el usuario colocará su Service Account key de Google Cloud
-        $credentialsPath = __DIR__ . '/../config/google-credentials.json';
+        $credentialsPath = __DIR__ . '/../config/inventarioutc-backend-2da967ce4dd3.json';
         
         if (!file_exists($credentialsPath)) {
             throw new Exception("Falta configurar el archivo google-credentials.json en app/config/");

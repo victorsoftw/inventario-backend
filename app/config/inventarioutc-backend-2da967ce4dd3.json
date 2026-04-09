@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "inventarioutc-backend",
+  "private_key_id": "2da967ce4dd3fd64370700917aefd9e93ca7d244",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEuwIBADANBgkqhkiG9w0BAQEFAASCBKUwggShAgEAAoIBAQCwO6KGbTrNNrHs\nvUivRav9dJhzIbb73p19Kov8zcroUlhqoy3uUsXzBUK7hq5zISGHlonOffHD/DPs\n960R7UvQqGf2QJugw1a2WdvQ3AxsCWA/E22Nm9hTbFz+7HVNB0U8nmOEMtgnqoj2\ni8pA5x+DJBSoqHerJCK7FvaUoLOSZwhF+PBOHO5wyODjW8dzd63VwTZctoNaNJui\nnWGcD+xVhTTntaw7kuwXd75CuQ/UCu63akiZB5GpebjLQI3pW3j89MVKDWIVaEIa\nwx/f2kp+qu8jHnp+azJ+mhCo9dsU5nxtOBItVkTmtDiVbQaaECpuIyAOI+qQ8Miy\n3FTR4DN3AgMBAAECggEACk3yWtnYLlecX7NRpK32OIOwxkqaYG/L1Z2/QbDmxF7M\nPK/954l/eY49MKnXWXP+eecbd691i3gbsSdqPzoYzMKMEaIFd4j0cQUgDT5Qm6CQ\nuB9ysG0EYRxc86rv0Okz6y93sism6GrYR1I1KUZaWViqvJHdLWyXe0kEcfxTg6PZ\nx4a1MWw6IkN0esDLey1/N10vwCX6/4gf2I0QdVka02tjzkdxzb/XZlu673l1+pgC\nCau8Jsx/gjVWjM4NCHuZEk9oDYMPhhBGGuGWGdag/kY5x3UkEKGW8nYAJjuYuxSH\ny9OX2thSB+FlEXBrn2b18fw4IXawIjF4aSOc3xp/gQKBgQDZO/XVVD9bDFQJWs9b\nL+oSNc+9M4SnXsMU/04xHB93duhf9BJ/O4UDj7nle5Mr+3s7DCs4iRHzPF2kr2im\n6pimGhPWWxNRVezueqraij+mWYtW9J1V2Pxkn+dh2SaWRepT4deRqpIsYGUqZ1qO\nHahj6tIIIGuZyD+81g/eyKHSOQKBgQDPrpbU9G0atVGnBLjmYwUp/1Cp+T8CoOnR\nalR3a4af24Zv1GwfSsRYWZHvi4fdKWW0oCv318yUW68AMOnzYqkRBZXz8wtdohnH\nY7kS3htA8d5jbRtc6XbZW22QmZSMg0bJ7Gt6vHl7YkWjor/T42GKDqmrlzfxDyGk\nAWgeNJNzLwKBgHVpoR+in3O4oBtGR9kDdsJM73FVzRchctOAgmSszJ0nWcWzB+RY\n6TXZkyJjvlIBZMOvehTekSMkt4BxhmDhX4w3gA1VwIUvqhXjm0DvhCOHNnbTU864\nrwI8IzWRxvdl5pdb88W5qbPujf9zSVCS2xbWLptR2paN01VfZciGLGCRAn9E9LMg\nAgg31fxGeErsM/SC/ULLLPa+6K652ZQyEoGgkkMQ3ncH7MtEinjqEGoMBLLARm5S\n3FQQ7mAssBD9vsRj4nbniMs9S5VDntjUauqhpa0xVgi/0MSlZrX6TQQFo5DdeqI1\nHl83mGmG64LF17mLHVM4pfztDRkeW1k2rj5HAoGBALS8qLtmbHsgnapI2IUNpwda\nUqGNGljE4prTx5eg/es650vMoHLrmG3rl+uq4vRS58HzsTRy/Q0i4ZrI3w0AhrUN\nSXTe9avnkD/xedDJX5VKAxrk1qwEY2eeJDdbjcs9ZOrQ6dk5QZalfqFbQ9q/6rTK\ndm3MPr9geVw1IR5ZdtTp\n-----END PRIVATE KEY-----\n",
+  "client_email": "inventario-backend@inventarioutc-backend.iam.gserviceaccount.com",
+  "client_id": "103595073081522765887",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/inventario-backend%40inventarioutc-backend.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

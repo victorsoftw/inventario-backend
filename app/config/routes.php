@@ -10,6 +10,7 @@ use app\controllers\EspacioController;
 use app\controllers\BienController;
 use app\controllers\PrestamoController;
 use app\controllers\NotificacionController;
+use app\controllers\ReporteController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\CorsMiddleware;
@@ -162,6 +163,25 @@ $router->group('/api', function(Router $router) use ($app) {
 
         // RF-040: Enviar email de notificación
         $router->post('/enviar-email', [ new NotificacionController($app), 'enviarEmail' ]);
+
+    }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // MÓDULO 8: REPORTES Y PDFs
+    // ========================================================================
+    $router->group('/reportes', function() use ($router, $app) {
+        // RF-041: Resguardo Individual PDF
+        $router->get('/resguardo/@id:[0-9]+', [ new ReporteController($app), 'resguardoIndividual' ]);
+
+        // RF-042: Movimientos Internos PDF
+        $router->post('/movimientos', [ new ReporteController($app), 'movimientosInternos' ]);
+
+        // RF-043 + RF-044: Inventario por Espacio o Edificio (PDF o Excel)
+        // ?tipo=espacio&id=1&formato=pdf  |  ?tipo=edificio&id=2&formato=excel
+        $router->get('/inventario', [ new ReporteController($app), 'inventarioPorUbicacion' ]);
+
+        // RF-036 + RF-037: Comprobante de Préstamo PDF (complementa Módulo 6)
+        $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]);
 
     }, [ JwtMiddleware::class ]);
 

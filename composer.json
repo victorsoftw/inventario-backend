@@ -24,11 +24,13 @@
         "php": "^7.4 || ^8.0",
         "ext-json": "*",
         "chillerlan/php-qrcode": "^6.0",
+        "dompdf/dompdf": "^3.1",
         "firebase/php-jwt": "^7.0",
         "flightphp/core": "^3.0",
         "flightphp/runway": "^0.2 || ^1.1",
         "google/apiclient": "^2.19",
         "illuminate/database": "^12.55",
+        "phpoffice/phpspreadsheet": "^5.5",
         "tracy/tracy": "^2.9"
     },
     "config": {
