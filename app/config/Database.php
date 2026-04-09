@@ -9,7 +9,7 @@ $capsule->addConnection([
     'driver'    => 'pgsql',
     'host'      => $config['database']['host'] ?? '100.91.171.36',
     'port'      => $config['database']['port'] ?? '5432',
-    'database'  => $config['database']['dbname'] ?? 'inventarioutc',
+    'database'  => $config['database']['dbname'] ?? 'inventario_utc',
     'username'  => $config['database']['user'] ?? 'postgres',
     'password'  => $config['database']['password'] ?? 'Cholo8756',
     'charset'   => 'utf8',
