@@ -15,19 +15,13 @@ class EdificioController {
 
     public function index() {
         $request = $this->app->request();
-        // Incluimos la adscripción para saber jerárquicamente de qué área es
-        $query = Edificio::with('adscripcion');
+        $query = Edificio::query();
 
         if (isset($request->query['activo'])) {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
         }
-        
-        if (isset($request->query['adscripcion_id'])) {
-            $query->where('adscripcion_id', $request->query['adscripcion_id']);
-        }
 
         $edificios = $query->get();
-
         return $this->app->json(['data' => $edificios], 200);
     }
 
@@ -43,12 +37,8 @@ class EdificioController {
             $edificio = new Edificio();
             $edificio->nombre = $data['nombre'];
             if (isset($data['clave'])) $edificio->clave = $data['clave'];
-            if (isset($data['direccion'])) $edificio->direccion = $data['direccion'];
-            if (isset($data['adscripcion_id'])) $edificio->adscripcion_id = $data['adscripcion_id'];
-            if (isset($data['num_adscripcion'])) $edificio->num_adscripcion = $data['num_adscripcion'];
             
             $edificio->save();
-            $edificio->load('adscripcion');
 
             return $this->app->json([
                 'message' => 'Edificio creado exitosamente',
@@ -70,14 +60,10 @@ class EdificioController {
 
         if (isset($data['nombre'])) $edificio->nombre = $data['nombre'];
         if (isset($data['clave'])) $edificio->clave = $data['clave'];
-        if (isset($data['direccion'])) $edificio->direccion = $data['direccion'];
-        if (isset($data['adscripcion_id'])) $edificio->adscripcion_id = $data['adscripcion_id'];
-        if (isset($data['num_adscripcion'])) $edificio->num_adscripcion = $data['num_adscripcion'];
         if (isset($data['activo'])) $edificio->activo = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
 
         try {
             $edificio->save();
-            $edificio->load('adscripcion');
             return $this->app->json([
                 'message' => 'Edificio actualizado',
                 'data' => $edificio

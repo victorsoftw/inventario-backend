@@ -7,6 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 class FolioSiia extends Model {
     protected $table = 'folios_siia';
     public $timestamps = false;
-    
-    protected $fillable = ['folio', 'activo'];
+
+    protected $fillable = [
+        'folio',
+        'usuario_id',
+        'contexto',
+        'activo'
+    ];
+
+    protected $casts = [
+        'activo' => 'boolean'
+    ];
+
+    public function usuario() {
+        return $this->belongsTo(Usuario::class, 'usuario_id');
+    }
 }

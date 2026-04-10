@@ -6,13 +6,21 @@ use Illuminate\Database\Eloquent\Model;
 
 class Usuario extends Model {
     protected $table = 'usuarios';
-    
-    const CREATED_AT = 'creado_en';
-    const UPDATED_AT = 'actualizado_en';
+    public $timestamps = false; // Manejamos creado_en y actualizado_en manualmente si no usamos timestamps típicos, aunque la DB lo hace
 
     protected $fillable = [
-        'rol_id', 'nombre', 'apellidos', 'email', 'password_hash',
-        'num_profesor', 'puesto', 'telefono', 'activo'
+        'rol_id',
+        'nombre',
+        'apellidos',
+        'email',
+        'password_hash',
+        'puesto',
+        'telefono',
+        'activo'
+    ];
+
+    protected $casts = [
+        'activo' => 'boolean'
     ];
 
     protected $hidden = [
@@ -21,5 +29,14 @@ class Usuario extends Model {
 
     public function rol() {
         return $this->belongsTo(Rol::class, 'rol_id');
+    }
+
+    // --- Relaciones V4 ---
+    public function foliosSiia() {
+        return $this->hasMany(FolioSiia::class, 'usuario_id');
+    }
+
+    public function identificadores() {
+        return $this->hasMany(ProfesorIdentificador::class, 'usuario_id');
     }
 }

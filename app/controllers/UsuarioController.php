@@ -5,6 +5,9 @@ namespace app\controllers;
 use flight\Engine;
 use app\models\Usuario;
 use app\models\Rol;
+use app\models\FolioSiia;
+use app\models\ProfesorIdentificador;
+use Illuminate\Database\Capsule\Manager as DB;
 use Exception;
 
 class UsuarioController {
@@ -16,9 +19,8 @@ class UsuarioController {
 
     public function index() {
         $request = $this->app->request();
-        $query = Usuario::with('rol');
+        $query = Usuario::with(['rol', 'foliosSiia', 'identificadores']);
         
-        // RF-007: Filtro por rol_id o nombre de rol
         if (isset($request->query['rol'])) {
             $rolParam = $request->query['rol'];
             if (is_numeric($rolParam)) {
@@ -30,7 +32,6 @@ class UsuarioController {
             }
         }
 
-        // RF-007: Filtro por estado activo
         if (isset($request->query['activo'])) {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
         }
@@ -54,36 +55,60 @@ class UsuarioController {
             }
         }
 
-        // RF-014: Validar unicidad de email
         if (Usuario::where('email', $data['email'])->exists()) {
             return $this->app->json(['error' => 'El email ya está registrado'], 400);
         }
 
         try {
+            DB::beginTransaction();
+
             $usuario = new Usuario();
             $usuario->nombre = $data['nombre'];
             $usuario->apellidos = $data['apellidos'];
             $usuario->email = $data['email'];
             $usuario->rol_id = $data['rol_id'];
-            
-            // RF-009: Encriptar contraseña
             $usuario->password_hash = password_hash($data['password'], PASSWORD_BCRYPT);
             
             if (isset($data['puesto'])) $usuario->puesto = $data['puesto'];
             if (isset($data['telefono'])) $usuario->telefono = $data['telefono'];
             
-            // RF-010: El trigger de BD generará el num_profesor automáticamente si rol_id corresponde a profesor.
             $usuario->save();
 
-            // Refrescar para obtener el num_profesor si fue generado, y cargar relación
+            // V4.0: Si es profesor o y se envía "identificadores", procesarlos
+            $rol = Rol::find($data['rol_id']);
+            if ($rol && $rol->nombre === 'profesor' && !empty($data['identificadores']) && is_array($data['identificadores'])) {
+                foreach ($data['identificadores'] as $identificador) {
+                    // 1. Crear o buscar el folio SIIA
+                    $folioRecord = FolioSiia::firstOrCreate(
+                        ['folio' => $identificador['folio_siia']],
+                        [
+                            'usuario_id' => $usuario->id,
+                            'contexto' => $identificador['contexto']
+                        ]
+                    );
+
+                    // 2. Crear el identificador de profesor
+                    $profIdentificador = new ProfesorIdentificador();
+                    $profIdentificador->usuario_id = $usuario->id;
+                    $profIdentificador->contexto = $identificador['contexto'];
+                    $profIdentificador->num_profesor = $identificador['num_profesor'];
+                    $profIdentificador->adscripcion_id = $identificador['adscripcion_id'];
+                    $profIdentificador->folio_siia_id = $folioRecord->id;
+                    $profIdentificador->save();
+                }
+            }
+
+            DB::commit();
+
             $usuario->refresh();
-            $usuario->load('rol');
+            $usuario->load(['rol', 'foliosSiia', 'identificadores']);
 
             return $this->app->json([
                 'message' => 'Usuario creado exitosamente',
                 'data' => $usuario
             ], 201);
         } catch (Exception $e) {
+            DB::rollBack();
             return $this->app->json(['error' => 'Error al crear usuario: ' . $e->getMessage()], 500);
         }
     }
@@ -97,12 +122,10 @@ class UsuarioController {
             return $this->app->json(['error' => 'Usuario no encontrado'], 404);
         }
 
-        // RF-011: No permitir cambiar contraseña por esta vía
         if (isset($data['password'])) {
             unset($data['password']);
         }
 
-        // RF-014: Validar unicidad de email si se intenta cambiar
         if (!empty($data['email']) && $data['email'] !== $usuario->email) {
             if (Usuario::where('email', $data['email'])->where('id', '!=', $id)->exists()) {
                 return $this->app->json(['error' => 'El email ya está en uso por otro usuario'], 400);
@@ -110,7 +133,6 @@ class UsuarioController {
             $usuario->email = $data['email'];
         }
 
-        // RF-011: Actualizar otros campos
         if (isset($data['nombre'])) $usuario->nombre = $data['nombre'];
         if (isset($data['apellidos'])) $usuario->apellidos = $data['apellidos'];
         if (isset($data['rol_id'])) $usuario->rol_id = $data['rol_id'];
@@ -119,15 +141,43 @@ class UsuarioController {
         if (isset($data['activo'])) $usuario->activo = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
 
         try {
+            DB::beginTransaction();
             $usuario->save();
+
+            // V4.0 Model Dual Update Identificadores si los proveen
+            if (!empty($data['identificadores']) && is_array($data['identificadores'])) {
+                foreach ($data['identificadores'] as $identificador) {
+                    $contexto = $identificador['contexto'];
+
+                    // 1. Folio
+                    $folioRecord = FolioSiia::updateOrCreate(
+                        ['usuario_id' => $usuario->id, 'contexto' => $contexto],
+                        ['folio' => $identificador['folio_siia']]
+                    );
+
+                    // 2. ProfesorIdentificador
+                    ProfesorIdentificador::updateOrCreate(
+                        ['usuario_id' => $usuario->id, 'contexto' => $contexto],
+                        [
+                            'num_profesor' => $identificador['num_profesor'],
+                            'adscripcion_id' => $identificador['adscripcion_id'],
+                            'folio_siia_id' => $folioRecord->id
+                        ]
+                    );
+                }
+            }
+
+            DB::commit();
+
             $usuario->refresh();
-            $usuario->load('rol');
+            $usuario->load(['rol', 'foliosSiia', 'identificadores']);
 
             return $this->app->json([
                 'message' => 'Usuario actualizado exitosamente',
                 'data' => $usuario
             ], 200);
         } catch (Exception $e) {
+            DB::rollBack();
             return $this->app->json(['error' => 'Error al actualizar usuario: ' . $e->getMessage()], 500);
         }
     }
@@ -146,7 +196,6 @@ class UsuarioController {
         }
 
         try {
-            // RF-012: Cambiar la contraseña (encriptando)
             $usuario->password_hash = password_hash($data['password'], PASSWORD_BCRYPT);
             $usuario->save();
 
@@ -165,7 +214,6 @@ class UsuarioController {
         }
 
         try {
-            // RF-013: Soft delete
             $usuario->activo = false;
             $usuario->save();
 

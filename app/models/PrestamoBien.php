@@ -10,18 +10,6 @@ class PrestamoBien extends Model {
 
     protected $fillable = [
         'prestamo_id',
-        'bien_id',
-        'cantidad',
-        'condicion_salida',
-        'condicion_retorno',
-        'observaciones'
+        'bien_id'
     ];
-
-    public function prestamo() {
-        return $this->belongsTo(Prestamo::class, 'prestamo_id');
-    }
-
-    public function bien() {
-        return $this->belongsTo(Bien::class, 'bien_id');
-    }
 }

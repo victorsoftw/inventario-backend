@@ -11,10 +11,8 @@ class Espacio extends Model {
     protected $fillable = [
         'edificio_id',
         'nombre',
-        'clave',
         'tipo',
         'capacidad',
-        'descripcion',
         'activo'
     ];
 
@@ -29,7 +27,7 @@ class Espacio extends Model {
 
     public function responsables() {
         return $this->hasMany(ResponsableEspacio::class, 'espacio_id')
-                    ->where('activo', true); // Solo listamos los vigentes de primera vista
+                    ->where('activo', true); 
     }
     
     // Relación que trae a los usuarios mismos mediante la tabla pivote de responsables
