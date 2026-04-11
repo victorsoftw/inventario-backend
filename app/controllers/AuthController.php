@@ -61,10 +61,12 @@ class AuthController {
         
         $rolNombre = $usuario->rol ? $usuario->rol->nombre : 'desconocido';
         
-        // RF-004: Sugerencia de redirección según el rol
-        $redirectUrl = '/dashboard'; // Por defecto admin/director/secretaria
+        // RF-004 y RF-047: Sugerencia de redirección según el rol
+        $redirectUrl = '/dashboard'; // Por defecto admin/secretaria
         if ($rolNombre === 'profesor') {
             $redirectUrl = '/mis-espacios'; // Redirección específica para profesores
+        } elseif ($rolNombre === 'director') {
+            $redirectUrl = '/director/dashboard'; // FASE 1: Redirección aislada para el observador
         }
 
         $payload = [
@@ -72,8 +74,7 @@ class AuthController {
             'exp' => $expirationTime,
             'user_id' => $usuario->id,
             'email' => $usuario->email,
-            'rol' => $rolNombre,
-            'num_profesor' => $usuario->num_profesor
+            'rol' => $rolNombre
         ];
 
         try {

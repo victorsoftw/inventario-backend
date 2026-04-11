@@ -13,6 +13,8 @@ use app\controllers\NotificacionController;
 use app\controllers\ReporteController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
+use app\middlewares\AdminOrSecretariaMiddleware;
+use app\middlewares\DirectorReadOnlyMiddleware;
 use app\middlewares\CorsMiddleware;
 use flight\Engine;
 use flight\net\Router;
@@ -51,7 +53,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
-    });    
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);    
     
     // ========================================================================
     // MÓDULO 3: GESTIÓN DE CATÁLOGOS
@@ -87,7 +89,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/modelos', [ new MarcaModeloController($app), 'storeModelo' ]);
         $router->put('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'updateModelo' ]);
         $router->delete('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'destroyModelo' ]);
-    }, [ JwtMiddleware::class ]); // Módulo 3 protegido por JWT
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]); // Módulo 3 protegido por JWT y Rol
 
     // ========================================================================
     // MÓDULO 4: ESTRUCTURA FÍSICA
@@ -115,7 +117,7 @@ $router->group('/api', function(Router $router) use ($app) {
         // Asignar Responsable
         $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
 
-    }, [ JwtMiddleware::class ]); // Protección JWT para Estructura
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]); // Protección JWT y Rol para Estructura
 
     // ========================================================================
     // MÓDULO 5: GESTIÓN DE BIENES
@@ -184,5 +186,60 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]);
 
     }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // ROL 4: PROFESOR (Módulos 2, 3 y 4)
+    // ========================================================================
+    // Las rutas apuntan a los controladores unificados que ya tienen el scope dinámico 
+    // pero permiten separar claramente la capa HTTP para RF-067, 068, 070.
+    $router->group('/profesor', function() use ($router, $app) {
+
+        // Módulo 2: Consulta de Espacios (RF-067)
+        // Ejemplo: GET /api/profesor/mis-espacios
+        $router->get('/mis-espacios', [ new EspacioController($app), 'index' ]);
+
+        // Módulo 3: Vista de Bienes por Contexto Dual (RF-068 y RF-068b)
+        // Ejemplo Mis Espacios: ?contexto_resguardo=edificio
+        // Ejemplo Mi Cubículo:  ?contexto_resguardo=carrera
+        $router->get('/bienes', [ new BienController($app), 'index' ]);
+
+        // Módulo 4: Solicitud de Préstamos entre Profesores (RF-070 al RF-074)
+        $router->post('/prestamos', [ new PrestamoController($app), 'store' ]);
+        $router->get('/prestamos', [ new PrestamoController($app), 'index' ]);
+
+    }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // ROL 2: DIRECTOR (Solo Lectura) 
+    // ========================================================================
+    // Las siguientes rutas satisfacen el mapa exclusivo para el frontend del Director.
+    // Todas interceptadas por DirectorReadOnlyMiddleware que destruye cualquier no-GET.
+    $router->group('/director', function() use ($router, $app) {
+
+        // FASE 2: Módulo 2 - Consulta de Catálogos (RF-048)
+        $router->get('/catalogos/series', [ new CatalogoController($app), 'getSeries' ]);
+        $router->get('/catalogos/familias', [ new CatalogoController($app), 'getFamilias' ]);
+        $router->get('/catalogos/articulos', [ new CatalogoController($app), 'getArticulos' ]);
+        $router->get('/catalogos/marcas', [ new MarcaModeloController($app), 'getMarcas' ]);
+        $router->get('/catalogos/modelos', [ new MarcaModeloController($app), 'getModelos' ]);
+
+        // Acceso indirecto a listados para los combos de filtros
+        $router->get('/estructura/adscripciones', [ new AdscripcionController($app), 'index' ]);
+        $router->get('/estructura/edificios', [ new EdificioController($app), 'index' ]);
+        $router->get('/estructura/espacios', [ new EspacioController($app), 'index' ]);
+
+        // FASE 2: Módulo 3 - Visión del Inventario Total (RF-049 y RF-050)
+        // Al no ser rol 'profesor', BienController saltará el candado y verá el global
+        $router->get('/bienes', [ new BienController($app), 'index' ]);
+        $router->get('/bienes/@id:[0-9]+', [ new BienController($app), 'show' ]); // En caso de requerir el detalle singular
+
+        // FASE 3: Módulo 4 - Fiscalización y Auditoría (RF-051)
+        // Permisos para invocar lectura de documentos PDF de resguardos e inventarios.
+        // Al correr bajo GET, superan el ReadOnlyMiddleware.
+        $router->get('/reportes/inventario', [ new ReporteController($app), 'inventarioPorUbicacion' ]);
+        $router->get('/reportes/resguardo/@id:[0-9]+', [ new ReporteController($app), 'resguardoIndividual' ]);
+        $router->get('/reportes/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]);
+
+    }, [ JwtMiddleware::class, DirectorReadOnlyMiddleware::class ]);
 
 }, [ CorsMiddleware::class, SecurityHeadersMiddleware::class ]);

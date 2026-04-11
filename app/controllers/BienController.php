@@ -26,8 +26,16 @@ class BienController {
             $query->where('contexto_resguardo', $request->query['contexto_resguardo']);
         }
 
-        if (isset($request->query['responsable_id'])) {
-            $query->where('responsable_id', $request->query['responsable_id']);
+        $user = $request->data->user ?? null;
+
+        // FASE 1: Seguridad Crítica - Scope de Propiedad para Profesor
+        if ($user && $user->rol === 'profesor') {
+            $query->where('responsable_id', $user->user_id);
+        } else {
+            // Si es administrador o secretaria, puede buscar por responsable_id
+            if (isset($request->query['responsable_id'])) {
+                $query->where('responsable_id', $request->query['responsable_id']);
+            }
         }
 
         if (isset($request->query['num_inventario'])) {

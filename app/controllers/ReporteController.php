@@ -6,6 +6,7 @@ use flight\Engine;
 use app\models\Usuario;
 use app\models\Bien;
 use app\models\Prestamo;
+use app\models\ProfesorIdentificador;
 use app\services\PdfService;
 use app\services\ExcelService;
 use app\services\GoogleDriveService;
@@ -49,12 +50,27 @@ class ReporteController {
     // GET /api/reportes/resguardo/{usuario_id}
     // ----------------------------------------------------------------
     public function resguardoIndividual($usuario_id) {
+        $request = $this->app->request();
+        $contexto = $request->query['contexto'] ?? null;
+
         $usuario = Usuario::with('adscripcion')->find($usuario_id);
         if (!$usuario) return $this->app->json(['error' => 'Usuario no encontrado'], 404);
 
-        // Traer todos los bienes activos asignados al usuario
+        if (!$contexto || !in_array($contexto, ['edificio', 'carrera'])) {
+             return $this->app->json(['error' => 'V4: Debe especificar explícitamente el "contexto" (edificio o carrera) para generar el PDF dual del Profesor'], 400);
+        }
+
+        // Obtener la entidad de identificación según el contexto seleccionado
+        $identificador = ProfesorIdentificador::with(['adscripcion', 'folioSiia'])
+            ->where('usuario_id', $usuario_id)
+            ->where('contexto', $contexto)
+            ->where('activo', true)
+            ->first();
+
+        // RF-041b: Traer todos los bienes asignados al profesor PERO solo para este contexto
         $bienesRaw = Bien::with(['modelo', 'marca', 'espacio'])
             ->where('responsable_id', $usuario_id)
+            ->where('contexto_resguardo', $contexto)
             ->where('dado_de_baja', false)
             ->get();
 
@@ -70,14 +86,16 @@ class ReporteController {
             ];
         })->toArray();
 
+        // Armamos la información cruzada. Tomamos datos maestros y pisamos variables con las específicas del contexto:
         $usuarioArr = [
-            'nombre'           => $usuario->nombre,
-            'apellidos'        => $usuario->apellidos,
-            'adscripcion_nombre' => $usuario->adscripcion->nombre ?? 'N/A',
-            'puesto'           => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
-            'num_adscripcion'  => $usuario->adscripcion->clave ?? 'N/A',
-            'num_resguardo'    => $usuario->num_resguardo ?? 'N/A',
-            'folio_siia'       => $usuario->folio_siia ?? 'N/A',
+            'nombre'             => $usuario->nombre,
+            'apellidos'          => $usuario->apellidos,
+            'adscripcion_nombre' => $identificador->adscripcion->descripcion ?? $usuario->adscripcion->nombre ?? 'N/A',
+            'puesto'             => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
+            'num_adscripcion'    => $identificador->adscripcion->clave ?? $usuario->adscripcion->clave ?? 'N/A',
+            // {ClaveAdscripcion}-{NumProfesor2Digitos} tal como marca 11 GEOVANNI 2025:
+            'num_resguardo'      => isset($identificador) ? ($identificador->adscripcion->clave . '-' . str_pad($identificador->num_profesor, 2, '0', STR_PAD_LEFT)) : ($usuario->num_resguardo ?? 'N/A'),
+            'folio_siia'         => $identificador->folioSiia->folio ?? $usuario->folio_siia ?? 'N/A',
         ];
 
         $html = $this->renderView(
@@ -91,7 +109,7 @@ class ReporteController {
         );
 
         $pdfService = new PdfService();
-        $pdfPath    = $pdfService->generateFromHtml($html, 'resguardo_' . $usuario_id);
+        $pdfPath    = $pdfService->generateFromHtml($html, 'resguardo_dual_' . $usuario_id . '_' . $contexto);
 
         // RF-045: Subir a Drive
         $driveLink = $this->subirADrive($pdfPath, 'Resguardo_' . $usuario_id . '_' . date('Ymd') . '.pdf', 'application/pdf');

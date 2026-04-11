@@ -30,12 +30,22 @@ class EspacioController {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        // Simulación de filtro por profesor logueado
-        if (isset($request->query['mi_usuario_id'])) {
-            $userId = $request->query['mi_usuario_id'];
+        // FASE 1: Seguridad Crítica - Forzar filtro para Profesor
+        $user = $request->data->user ?? null;
+        if ($user && $user->rol === 'profesor') {
+            $userId = $user->user_id;
             $query->whereHas('usuariosResponsables', function($q) use ($userId) {
-                $q->where('usuario_id', $userId);
+                $q->where('usuario_id', $userId)
+                  ->where('activo', true);
             });
+        } else {
+            // Simulacion o parametro desde frontend para Admin
+            if (isset($request->query['mi_usuario_id'])) {
+                $userId = $request->query['mi_usuario_id'];
+                $query->whereHas('usuariosResponsables', function($q) use ($userId) {
+                    $q->where('usuario_id', $userId);
+                });
+            }
         }
 
         $espacios = $query->get();

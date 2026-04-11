@@ -5,6 +5,9 @@ namespace app\controllers;
 use flight\Engine;
 use app\models\Prestamo;
 use app\models\PrestamoBien;
+use app\models\Bien;
+use app\models\Notificacion;
+use app\models\Usuario;
 use Illuminate\Database\Capsule\Manager as DB;
 use Exception;
 
@@ -28,8 +31,19 @@ class PrestamoController {
             $query->where('estado', $request->query['estado']);
         }
 
-        if (!empty($request->query['solicitante_id'])) {
-            $query->where('solicitante_id', $request->query['solicitante_id']);
+        $user = $request->data->user ?? null;
+        
+        // FASE 1: Seguridad Crítica - Profesor solo ve sus préstamos
+        if ($user && $user->rol === 'profesor') {
+            $userId = $user->user_id;
+            $query->where(function($q) use ($userId) {
+                $q->where('solicitante_id', $userId)
+                  ->orWhere('receptor_id', $userId);
+            });
+        } else {
+            if (!empty($request->query['solicitante_id'])) {
+                $query->where('solicitante_id', $request->query['solicitante_id']);
+            }
         }
 
         $prestamos = $query->orderBy('fecha_solicitud', 'desc')->get();
@@ -47,6 +61,26 @@ class PrestamoController {
 
         if (empty($data['bienes']) || !is_array($data['bienes'])) {
             return $this->app->json(['error' => 'Debes incluir al menos un bien_id en el préstamo'], 400);
+        }
+
+        $user = $request->data->user ?? null;
+        if ($user && $user->rol === 'profesor') {
+            if ($data['solicitante_id'] != $user->user_id) {
+                return $this->app->json(['error' => 'Seguridad: No puedes crear solicitudes a nombre de otro usuario'], 403);
+            }
+        }
+
+        // FASE 3: Validación Backend (IDOR y Pertenencia).
+        // Evita fraude: un profesor (o cualquiera) no puede prestar un bien que no le pertenece.
+        $bienesIds = array_filter($data['bienes']);
+        $bienesA_Prestar = Bien::whereIn('id', $bienesIds)->get();
+        if ($bienesA_Prestar->count() !== count($bienesIds)) {
+            return $this->app->json(['error' => 'Uno o más bienes seleccionados no existen'], 400);
+        }
+        foreach ($bienesA_Prestar as $bien) {
+            if ($bien->responsable_id != $data['solicitante_id']) {
+                return $this->app->json(['error' => 'Seguridad: El bien con inventario ' . $bien->num_inventario . ' no pertenece al solicitante'], 403);
+            }
         }
 
         try {
@@ -75,6 +109,33 @@ class PrestamoController {
             DB::commit();
 
             $prestamo->load(['solicitante:id,nombre,apellidos', 'bienes:id,num_inventario,descripcion']);
+
+            // FASE 3: Notificar a Administradores y Secretarias de manera transaccional (post-commit)
+            try {
+                $staffIds = Usuario::whereHas('rol', function($q) {
+                    $q->whereIn('nombre', ['administrador', 'secretaria']);
+                })->pluck('id');
+
+                $notifications = [];
+                $solicitanteNombre = $prestamo->solicitante->nombre . ' ' . $prestamo->solicitante->apellidos;
+                
+                foreach ($staffIds as $staffId) {
+                    $notifications[] = [
+                        'prestamo_id'     => $prestamo->id,
+                        'destinatario_id' => $staffId,
+                        'tipo'            => 'prestamo_nuevo',
+                        'titulo'          => 'Nueva solicitud de préstamo de ' . trim($solicitanteNombre),
+                        'mensaje'         => "Se ha registrado una solicitud de préstamo por " . count($bienesIds) . " bien(es). Requiere revisión.",
+                        'leida'           => false
+                    ];
+                }
+                if (!empty($notifications)) {
+                    Notificacion::insert($notifications);
+                }
+            } catch (Exception $e) {
+                // Notificaciones fallidas no deben bloquear el retorno exitoso del préstamo, 
+                // por lo que atrapamos pasivamente.
+            }
 
             return $this->app->json([
                 'message' => 'Solicitud de préstamo creada exitosamente',
