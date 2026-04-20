@@ -55,91 +55,62 @@ class PrestamoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['solicitante_id']) || empty($data['receptor_id'])) {
-            return $this->app->json(['error' => "El campo solicitante_id y receptor_id son requeridos"], 400);
-        }
-
-        if (empty($data['bienes']) || !is_array($data['bienes'])) {
-            return $this->app->json(['error' => 'Debes incluir al menos un bien_id en el préstamo'], 400);
-        }
-
-        $user = $request->data->user ?? null;
-        if ($user && $user->rol === 'profesor') {
-            if ($data['solicitante_id'] != $user->user_id) {
-                return $this->app->json(['error' => 'Seguridad: No puedes crear solicitudes a nombre de otro usuario'], 403);
+        // RF-036A / RF-062A: Validaciones
+        $required = ['solicitante_id', 'tipo_prestamo', 'fecha_devolucion_est', 'bienes'];
+        foreach ($required as $field) {
+            if (empty($data[$field])) {
+                return $this->app->json(['error' => "El campo $field es requerido"], 400);
             }
         }
 
-        // FASE 3: Validación Backend (IDOR y Pertenencia).
-        // Evita fraude: un profesor (o cualquiera) no puede prestar un bien que no le pertenece.
+        // Si no es destino externo, el receptor_id es obligatorio
+        if (empty($data['destino_externo']) && empty($data['receptor_id'])) {
+            return $this->app->json(['error' => "El receptor_id es obligatorio para préstamos internos"], 400);
+        }
+
         $bienesIds = array_filter($data['bienes']);
-        $bienesA_Prestar = Bien::whereIn('id', $bienesIds)->get();
-        if ($bienesA_Prestar->count() !== count($bienesIds)) {
-            return $this->app->json(['error' => 'Uno o más bienes seleccionados no existen'], 400);
-        }
-        foreach ($bienesA_Prestar as $bien) {
-            if ($bien->responsable_id != $data['solicitante_id']) {
-                return $this->app->json(['error' => 'Seguridad: El bien con inventario ' . $bien->num_inventario . ' no pertenece al solicitante'], 403);
-            }
+        if (empty($bienesIds)) {
+            return $this->app->json(['error' => 'Debes incluir al menos un bien_id en el préstamo'], 400);
         }
 
         try {
             DB::beginTransaction();
 
             $prestamo = new Prestamo();
-            $prestamo->solicitante_id     = $data['solicitante_id'];
-            $prestamo->receptor_id        = $data['receptor_id'];
-            $prestamo->estado             = 'pendiente';
-            
-            if (isset($data['registrado_por'])) {
-                $prestamo->registrado_por = $data['registrado_por'];
-            }
+            // Generar folio único: PRE-YYYYMMDD-RAND
+            $prestamo->folio = 'PRE-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+            $prestamo->tipo_prestamo       = $data['tipo_prestamo'];
+            $prestamo->motivo_movimiento   = $data['motivo_movimiento'] ?? 'prestamo';
+            $prestamo->solicitante_id       = $data['solicitante_id'];
+            $prestamo->receptor_id          = $data['receptor_id'] ?? null;
+            $prestamo->espacio_origen_id    = $data['espacio_origen_id'] ?? null;
+            $prestamo->espacio_destino_id   = $data['espacio_destino_id'] ?? null;
+            $prestamo->edificio_destino_id  = $data['edificio_destino_id'] ?? null;
+            $prestamo->destino_externo      = filter_var($data['destino_externo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $prestamo->destino_descripcion  = $data['destino_descripcion'] ?? null;
+            $prestamo->responsable_externo  = $data['responsable_externo'] ?? null;
+            $prestamo->descripcion_bienes   = $data['descripcion_bienes'] ?? null;
+            $prestamo->lugar_entrega        = $data['lugar_entrega'] ?? null;
+            $prestamo->fecha_devolucion_est = $data['fecha_devolucion_est'];
+            $prestamo->estado               = 'pendiente';
+            $prestamo->observaciones        = $data['observaciones'] ?? null;
             
             $prestamo->save();
 
-            // Insertar los bienes del préstamo
-            foreach ($data['bienes'] as $bien_id) {
-                if (empty($bien_id)) continue;
-                $pb = new PrestamoBien();
-                $pb->prestamo_id = $prestamo->id;
-                $pb->bien_id     = $bien_id;
-                $pb->save();
+            // Insertar bienes (con pivot v7.0)
+            foreach ($bienesIds as $bien_id) {
+                $prestamo->bienes()->attach($bien_id, [
+                    'condicion_salida' => 'usable' // Default
+                ]);
             }
 
             DB::commit();
 
-            $prestamo->load(['solicitante:id,nombre,apellidos', 'bienes:id,num_inventario,descripcion']);
-
-            // FASE 3: Notificar a Administradores y Secretarias de manera transaccional (post-commit)
-            try {
-                $staffIds = Usuario::whereHas('rol', function($q) {
-                    $q->whereIn('nombre', ['administrador', 'secretaria']);
-                })->pluck('id');
-
-                $notifications = [];
-                $solicitanteNombre = $prestamo->solicitante->nombre . ' ' . $prestamo->solicitante->apellidos;
-                
-                foreach ($staffIds as $staffId) {
-                    $notifications[] = [
-                        'prestamo_id'     => $prestamo->id,
-                        'destinatario_id' => $staffId,
-                        'tipo'            => 'prestamo_nuevo',
-                        'titulo'          => 'Nueva solicitud de préstamo de ' . trim($solicitanteNombre),
-                        'mensaje'         => "Se ha registrado una solicitud de préstamo por " . count($bienesIds) . " bien(es). Requiere revisión.",
-                        'leida'           => false
-                    ];
-                }
-                if (!empty($notifications)) {
-                    Notificacion::insert($notifications);
-                }
-            } catch (Exception $e) {
-                // Notificaciones fallidas no deben bloquear el retorno exitoso del préstamo, 
-                // por lo que atrapamos pasivamente.
-            }
+            // Nota: Las notificaciones se generan automáticamente vía TRIGGER trg_notificar_prestamo_profesor (v7.0)
 
             return $this->app->json([
-                'message' => 'Solicitud de préstamo creada exitosamente',
-                'data'    => $prestamo
+                'message' => 'Préstamo registrado exitosamente en estado pendiente',
+                'data'    => $prestamo->load(['solicitante', 'receptor', 'bienes'])
             ], 201);
 
         } catch (Exception $e) {
@@ -148,82 +119,90 @@ class PrestamoController {
         }
     }
 
-    public function aprobar($id) {
-        $prestamo = Prestamo::find($id);
-        if (!$prestamo) {
-            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+    /**
+     * RF-061: Activar préstamo (Secretaria/Admin). 
+     * Pasa de pendiente a activo.
+     */
+    public function activar($id) {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'Solo la Secretaria o el Administrador pueden activar un préstamo'], 403);
         }
 
+        $prestamo = Prestamo::find($id);
+        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
         if ($prestamo->estado !== 'pendiente') {
-            return $this->app->json(['error' => 'Solo se pueden aprobar préstamos en estado pendiente'], 400);
+            return $this->app->json(['error' => 'Solo se pueden activar préstamos en estado pendiente'], 400);
         }
 
         try {
-            $prestamo->estado           = 'aprobado';
-            $prestamo->fecha_aprobacion = date('Y-m-d H:i:s');
+            $prestamo->estado         = 'activo';
+            $prestamo->fecha_prestamo = date('Y-m-d H:i:s');
             $prestamo->save();
 
-            return $this->app->json([
-                'message' => 'Préstamo aprobado exitosamente',
-                'data'    => $prestamo
-            ], 200);
+            return $this->app->json(['message' => 'Préstamo activado exitosamente', 'data' => $prestamo], 200);
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al aprobar préstamo: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al activar: ' . $e->getMessage()], 500);
         }
     }
 
-    public function rechazar($id) {
-        $request = $this->app->request();
-        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
-
-        $prestamo = Prestamo::find($id);
-        if (!$prestamo) {
-            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
-        }
-
-        if ($prestamo->estado !== 'pendiente') {
-            return $this->app->json(['error' => 'Solo se pueden rechazar préstamos en estado pendiente'], 400);
-        }
-
-        if (empty($data['motivo_rechazo'])) {
-            return $this->app->json(['error' => 'El motivo del rechazo es obligatorio'], 400);
-        }
-
-        try {
-            $prestamo->estado         = 'rechazado';
-            $prestamo->motivo_rechazo = $data['motivo_rechazo'];
-            $prestamo->save();
-
-            return $this->app->json([
-                'message' => 'Préstamo rechazado',
-                'data'    => $prestamo
-            ], 200);
-        } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al rechazar préstamo: ' . $e->getMessage()], 500);
-        }
-    }
-
+    /**
+     * RF-035 / RF-061: Devolver préstamo (Secretaria/Admin).
+     */
     public function devolver($id) {
-        $prestamo = Prestamo::find($id);
-        if (!$prestamo) {
-            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'Solo la Secretaria o el Administrador pueden gestionar devoluciones'], 403);
         }
 
-        if ($prestamo->estado !== 'aprobado') {
-            return $this->app->json(['error' => 'Solo se pueden devolver préstamos aprobados'], 400);
+        $prestamo = Prestamo::find($id);
+        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
+        if ($prestamo->estado !== 'activo') {
+            return $this->app->json(['error' => 'Solo se pueden devolver préstamos activos'], 400);
         }
 
         try {
-            $prestamo->estado           = 'devuelto';
-            $prestamo->fecha_devolucion = date('Y-m-d H:i:s');
+            $prestamo->estado                = 'devuelto';
+            $prestamo->fecha_devolucion_real = date('Y-m-d H:i:s');
             $prestamo->save();
 
-            return $this->app->json([
-                'message' => 'Devolución registrada correctamente.',
-                'data'    => $prestamo
-            ], 200);
+            return $this->app->json(['message' => 'Devolución registrada correctamente', 'data' => $prestamo], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al registrar devolución: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * RF-033A / RF-061: Cancelar préstamo.
+     */
+    public function cancelar($id) {
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+        $user = $request->data->user ?? null;
+
+        $prestamo = Prestamo::find($id);
+        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
+        // Seguridad: Solo el solicitante (si está pendiente) o Staff pueden cancelar
+        $isStaff = in_array($user->rol, ['secretaria', 'administrador']);
+        $isOwner = ($user->user_id == $prestamo->solicitante_id);
+
+        if (!$isStaff && (!$isOwner || $prestamo->estado !== 'pendiente')) {
+            return $this->app->json(['error' => 'No tiene permisos para cancelar este préstamo'], 403);
+        }
+
+        try {
+            $prestamo->estado = 'cancelado';
+            if (!empty($data['observaciones'])) {
+                $prestamo->observaciones = ($prestamo->observaciones ? $prestamo->observaciones . " | " : "") . "Cancelación: " . $data['observaciones'];
+            }
+            $prestamo->save();
+
+            return $this->app->json(['message' => 'Préstamo cancelado'], 200);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al cancelar: ' . $e->getMessage()], 500);
         }
     }
 }

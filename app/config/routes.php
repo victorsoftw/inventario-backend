@@ -124,9 +124,9 @@ $router->group('/api', function(Router $router) use ($app) {
     // ========================================================================
     $router->group('/bienes', function() use ($router, $app) {
         $router->get('', [ new BienController($app), 'index' ]);
-        $router->post('', [ new BienController($app), 'store' ]);
-        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]);
-        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]);
+        $router->post('', [ new BienController($app), 'store' ]); //crear bien
+        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); //actualizar bien
+        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); //cambiar estado de un bien
     }, [ JwtMiddleware::class ]);
 
     // ========================================================================
@@ -154,13 +154,13 @@ $router->group('/api', function(Router $router) use ($app) {
     // MÓDULO 7: NOTIFICACIONES
     // ========================================================================
     $router->group('/notificaciones', function() use ($router, $app) {
-        // RF-038: Listar notificaciones del usuario (?destinatario_id=X&leida=false)
+        // RF-038: Listar notificaciones del usuario (?usuario_id=X&leida=false)
         $router->get('', [ new NotificacionController($app), 'index' ]);
 
         // RF-039: Marcar una notificación como leída
         $router->patch('/@id:[0-9]+/leer', [ new NotificacionController($app), 'marcarLeida' ]);
 
-        // Marcar TODAS como leídas (?destinatario_id=X)
+        // Marcar TODAS como leídas (?usuario_id=X)
         $router->patch('/leer-todas', [ new NotificacionController($app), 'marcarTodasLeidas' ]);
 
         // RF-040: Enviar email de notificación

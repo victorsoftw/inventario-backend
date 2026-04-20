@@ -28,6 +28,7 @@ class Bien extends Model {
         'edificio_id',
         'responsable_id',
         'contexto_resguardo',    // <--- V4 Nuevo
+        'folio_siia_id',         // <--- V7 Asociado al profesor/contexto
         'num_resguardo',         // Auto-Generado por DB Trigger
         'imagen_ruta',
         'nfc_uid',

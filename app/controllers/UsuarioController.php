@@ -59,6 +59,17 @@ class UsuarioController {
             return $this->app->json(['error' => 'El email ya está registrado'], 400);
         }
 
+        // v7.0 RBAC: Secretaria solo puede crear roles de tipo 'profesor'
+        $authUser = $request->data->user ?? null;
+        if ($authUser && $authUser->rol === 'secretaria') {
+            $rolDestino = Rol::find($data['rol_id']);
+            if (!$rolDestino || $rolDestino->nombre !== 'profesor') {
+                return $this->app->json([
+                    'error' => 'No tiene permisos para crear usuarios con este rol. La secretaria solo puede gestionar profesores.'
+                ], 403);
+            }
+        }
+
         try {
             DB::beginTransaction();
 
@@ -79,12 +90,13 @@ class UsuarioController {
             if ($rol && $rol->nombre === 'profesor' && !empty($data['identificadores']) && is_array($data['identificadores'])) {
                 foreach ($data['identificadores'] as $identificador) {
                     // 1. Crear o buscar el folio SIIA
-                    $folioRecord = FolioSiia::firstOrCreate(
-                        ['folio' => $identificador['folio_siia']],
+                    // v4.0: clave única es (usuario_id, contexto), NO solo el folio
+                    $folioRecord = FolioSiia::updateOrCreate(
                         [
                             'usuario_id' => $usuario->id,
-                            'contexto' => $identificador['contexto']
-                        ]
+                            'contexto'   => $identificador['contexto']
+                        ],
+                        ['folio' => $identificador['folio_siia']]
                     );
 
                     // 2. Crear el identificador de profesor
@@ -117,9 +129,23 @@ class UsuarioController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        $usuario = Usuario::find($id);
+        $usuario = Usuario::with('rol')->find($id);
         if (!$usuario) {
             return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+        }
+
+        // v7.0 RBAC: Secretaria solo puede gestionar roles de tipo 'profesor'
+        $authUser = $request->data->user ?? null;
+        if ($authUser && $authUser->rol === 'secretaria') {
+            if ($usuario->rol->nombre !== 'profesor') {
+                return $this->app->json(['error' => 'No tiene permisos para editar a este usuario. La secretaria solo gestiona profesores.'], 403);
+            }
+            if (isset($data['rol_id'])) {
+                $rolDestino = Rol::find($data['rol_id']);
+                if (!$rolDestino || $rolDestino->nombre !== 'profesor') {
+                    return $this->app->json(['error' => 'No tiene permisos para asignar este rol.'], 403);
+                }
+            }
         }
 
         if (isset($data['password'])) {

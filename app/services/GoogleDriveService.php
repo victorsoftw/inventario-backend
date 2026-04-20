@@ -9,30 +9,40 @@ use Exception;
 
 class GoogleDriveService {
     protected Client $client;
-    protected Drive $service;
+    protected Drive  $service;
+    protected string $folderId;
 
     public function __construct() {
         $this->client = new Client();
-        
-        // Ruta donde el usuario colocará su Service Account key de Google Cloud
-        $credentialsPath = __DIR__ . '/../config/inventarioutc-backend-2da967ce4dd3.json';
-        
+
+        // Ruta del archivo de credenciales de Service Account
+        $credentialsPath = __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+
         if (!file_exists($credentialsPath)) {
-            throw new Exception("Falta configurar el archivo google-credentials.json en app/config/");
+            throw new Exception("Falta el archivo de credenciales: inventarioutc-backend-2da967ce4dd3.json en la raíz del proyecto");
         }
 
         $this->client->setAuthConfig($credentialsPath);
         $this->client->addScope(Drive::DRIVE_FILE);
-        
+
         $this->service = new Drive($this->client);
+
+        // Leer folder_id del config central
+        try {
+            $config = \Flight::get('config');
+            $this->folderId = $config['google_drive']['folder_id'] ?? '';
+        } catch (\Throwable $e) {
+            $this->folderId = '';
+        }
     }
 
     /**
-     * Sube un archivo a Google Drive y devuelve el enlace público.
-     * 
-     * @param string $filePath Ruta local del archivo temporal a subir
+     * Sube un archivo a Google Drive (en la carpeta configurada) y
+     * devuelve el enlace público "Cualquiera con el enlace puede ver".
+     *
+     * @param string $filePath       Ruta local del archivo temporal a subir
      * @param string $desiredFilename Nombre con el que se guardará en Drive
-     * @param string $mimeType Tipo MIME (e.g., 'image/png')
+     * @param string $mimeType       Tipo MIME (imagen/png, application/pdf, etc.)
      * @return string URL pública del archivo en Drive
      */
     public function uploadFile(string $filePath, string $desiredFilename, string $mimeType = 'image/png'): string {
@@ -40,30 +50,35 @@ class GoogleDriveService {
             throw new Exception("El archivo local no existe: $filePath");
         }
 
-        $fileMetadata = new DriveFile([
-            'name' => $desiredFilename
-        ]);
+        // Metadatos: nombre + carpeta destino (si está configurada)
+        $metadata = ['name' => $desiredFilename];
+        if (!empty($this->folderId)) {
+            $metadata['parents'] = [$this->folderId];
+        }
 
-        $content = file_get_contents($filePath);
+        $fileMetadata = new DriveFile($metadata);
+        $content      = file_get_contents($filePath);
 
         $file = $this->service->files->create($fileMetadata, [
             'data'       => $content,
             'mimeType'   => $mimeType,
             'uploadType' => 'multipart',
-            'fields'     => 'id, webViewLink'
+            'fields'     => 'id, webViewLink, webContentLink',
         ]);
 
-        // Intentar otorgar permisos "Cualquiera con el enlace"
+        // Dar permiso público "Cualquiera con el enlace puede ver"
         try {
             $permission = new \Google\Service\Drive\Permission([
                 'type' => 'anyone',
-                'role' => 'reader'
+                'role' => 'reader',
             ]);
             $this->service->permissions->create($file->id, $permission);
         } catch (Exception $e) {
-            // Las políticas del Workspace de Google del cliente podrían restringir compartir públicamente.
+            // Pueden existir restricciones en el Workspace institucional
+            // El archivo igual se sube, solo sin acceso público
         }
 
-        return $file->webViewLink;
+        // webViewLink → link para abrir en el navegador
+        return $file->webViewLink ?? $file->webContentLink ?? ('https://drive.google.com/file/d/' . $file->id . '/view');
     }
 }

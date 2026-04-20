@@ -53,7 +53,7 @@ class ReporteController {
         $request = $this->app->request();
         $contexto = $request->query['contexto'] ?? null;
 
-        $usuario = Usuario::with('adscripcion')->find($usuario_id);
+        $usuario = Usuario::find($usuario_id);
         if (!$usuario) return $this->app->json(['error' => 'Usuario no encontrado'], 404);
 
         if (!$contexto || !in_array($contexto, ['edificio', 'carrera'])) {
@@ -86,16 +86,18 @@ class ReporteController {
             ];
         })->toArray();
 
-        // Armamos la información cruzada. Tomamos datos maestros y pisamos variables con las específicas del contexto:
+        // Armamos la información cruzada desde profesor_identificadores (v4.0)
         $usuarioArr = [
             'nombre'             => $usuario->nombre,
             'apellidos'          => $usuario->apellidos,
-            'adscripcion_nombre' => $identificador->adscripcion->descripcion ?? $usuario->adscripcion->nombre ?? 'N/A',
+            'adscripcion_nombre' => $identificador ? ($identificador->adscripcion->descripcion ?? 'N/A') : 'N/A',
             'puesto'             => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
-            'num_adscripcion'    => $identificador->adscripcion->clave ?? $usuario->adscripcion->clave ?? 'N/A',
-            // {ClaveAdscripcion}-{NumProfesor2Digitos} tal como marca 11 GEOVANNI 2025:
-            'num_resguardo'      => isset($identificador) ? ($identificador->adscripcion->clave . '-' . str_pad($identificador->num_profesor, 2, '0', STR_PAD_LEFT)) : ($usuario->num_resguardo ?? 'N/A'),
-            'folio_siia'         => $identificador->folioSiia->folio ?? $usuario->folio_siia ?? 'N/A',
+            'num_adscripcion'    => $identificador ? ($identificador->adscripcion->clave ?? 'N/A') : 'N/A',
+            // v4.0: {clave_adscripcion}-{num_profesor 2 dígitos}
+            'num_resguardo'      => $identificador
+                ? ($identificador->adscripcion->clave . '-' . str_pad($identificador->num_profesor, 2, '0', STR_PAD_LEFT))
+                : 'N/A',
+            'folio_siia'         => $identificador ? ($identificador->folioSiia->folio ?? 'N/A') : 'N/A',
         ];
 
         $html = $this->renderView(
@@ -134,8 +136,9 @@ class ReporteController {
             if (empty($data[$f])) return $this->app->json(['error' => "El campo '$f' es requerido"], 400);
         }
 
-        $baja  = Usuario::with('adscripcion')->find($data['responsable_baja_id']);
-        $alta  = Usuario::with('adscripcion')->find($data['responsable_alta_id']);
+        // v4.0: adscripción no está en usuarios, se obtiene de profesor_identificadores
+        $baja = Usuario::find($data['responsable_baja_id']);
+        $alta = Usuario::find($data['responsable_alta_id']);
 
         if (!$baja || !$alta) return $this->app->json(['error' => 'Uno o más usuarios no encontrados'], 404);
 
@@ -154,14 +157,16 @@ class ReporteController {
             'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
         ])->toArray();
 
+        // v4.0: adscripción y folio SIIA viven en profesor_identificadores, no en el usuario directamente
+        // Para movimientos internos se muestra lo disponible del usuario sin contexto específico
         $toArr = fn($u) => [
-            'nombre'           => $u->nombre,
-            'apellidos'        => $u->apellidos,
-            'adscripcion_nombre' => $u->adscripcion->nombre ?? 'N/A',
-            'puesto'           => $u->puesto ?? 'PROFESOR',
-            'num_adscripcion'  => $u->adscripcion->clave ?? 'N/A',
-            'num_resguardo'    => $u->num_resguardo ?? 'N/A',
-            'folio_siia'       => $u->folio_siia ?? 'N/A',
+            'nombre'             => $u->nombre,
+            'apellidos'         => $u->apellidos,
+            'adscripcion_nombre' => 'Ver resguardo por contexto',
+            'puesto'             => $u->puesto ?? 'PROFESOR',
+            'num_adscripcion'    => 'N/A',
+            'num_resguardo'      => 'N/A',
+            'folio_siia'         => 'N/A',
         ];
 
         $html = $this->renderView(
@@ -275,22 +280,24 @@ class ReporteController {
     // GET /api/reportes/prestamo/{prestamo_id}
     // ----------------------------------------------------------------
     public function comprobantePrestamo($prestamo_id) {
+        // v4.0: prestamos ya no tiene 'autorizadoPor', 'folio', ni 'pdf_url'
+        // La relación 'bienes' retorna Bien directamente (no pivot con ->bien)
         $prestamo = Prestamo::with([
-            'solicitante', 'receptor', 'autorizadoPor',
-            'bienes.bien.espacio', 'bienes.bien.marca', 'bienes.bien.modelo'
+            'solicitante', 'receptor',
+            'bienes'
         ])->find($prestamo_id);
 
         if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
 
-        $bienes = $prestamo->bienes->map(fn($pb) => [
-            'num_inventario' => $pb->bien->num_inventario ?? 'N/A',
-            'descripcion'    => $pb->bien->descripcion ?? 'N/A',
-            'modelo_nombre'  => $pb->bien->modelo->nombre ?? 'N/A',
-            'num_serie'      => $pb->bien->num_serie ?? 'S/N',
-            'marca_nombre'   => $pb->bien->marca->nombre ?? 'N/A',
-            'costo'          => $pb->bien->costo ?? 0,
-            'num_factura'    => $pb->bien->num_factura ?? 'N/A',
-            'espacio_nombre' => $pb->bien->espacio->nombre ?? 'N/A',
+        $bienes = $prestamo->bienes->map(fn($b) => [
+            'num_inventario' => $b->num_inventario ?? 'N/A',
+            'descripcion'    => $b->descripcion ?? 'N/A',
+            'modelo_nombre'  => $b->modelo->nombre ?? 'N/A',
+            'num_serie'      => $b->num_serie ?? 'S/N',
+            'marca_nombre'   => $b->marca->nombre ?? 'N/A',
+            'costo'          => $b->costo ?? 0,
+            'num_factura'    => $b->num_factura ?? 'N/A',
+            'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
         ])->toArray();
 
         $html = $this->renderView(
@@ -307,17 +314,18 @@ class ReporteController {
 
         $pdfService = new PdfService();
         $pdfPath    = $pdfService->generateFromHtml($html, 'prestamo_' . $prestamo_id);
-        $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo->folio . '.pdf', 'application/pdf');
+        // v4.0: prestamos.pdf_ruta (no pdf_url), y no existe el campo 'folio'
+        $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo_id . '_' . date('Ymd') . '.pdf', 'application/pdf');
 
         if ($driveLink) {
-            $prestamo->pdf_url = $driveLink;
+            $prestamo->pdf_ruta = $driveLink;  // v4.0: campo correcto es pdf_ruta
             $prestamo->save();
         }
 
         return $this->app->json([
-            'message'    => 'Comprobante de Préstamo generado',
-            'drive_link' => $driveLink,
-            'folio'      => $prestamo->folio,
+            'message'     => 'Comprobante de Préstamo generado',
+            'drive_link'  => $driveLink,
+            'prestamo_id' => $prestamo->id,
             'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
         ], 200);
     }

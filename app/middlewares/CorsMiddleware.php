@@ -15,12 +15,32 @@ class CorsMiddleware
 
     public function before(array $params): void
     {
-        // Permitir solicitudes desde cualquier origen (esencial para equipos en otras redes)
-        $this->app->response()->header('Access-Control-Allow-Origin', '*');
-        $this->app->response()->header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-        $this->app->response()->header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-        
-        // Manejar las peticiones de tipo OPTIONS (Pre-flight requests de browsers como Chrome o Firefox)
+        // ============================================================
+        // CORS: Orígenes permitidos
+        // Para DESARROLLO: '*' (acepta cualquier frontend)
+        // Para PRODUCCIÓN: cambia a la URL real del frontend
+        // Ejemplo: 'https://inventario.utdelacosta.edu.mx'
+        // ============================================================
+        $config         = $this->app->get('config');
+        $frontendUrl    = $config['app']['frontend_url'] ?? '*';
+        $requestOrigin  = $_SERVER['HTTP_ORIGIN'] ?? '*';
+
+        // Si el origin del request coincide con el frontend configurado, lo permite.
+        // Si frontend_url = '*', acepta todo (modo desarrollo)
+        if ($frontendUrl === '*' || $requestOrigin === $frontendUrl) {
+            $allowedOrigin = $frontendUrl === '*' ? '*' : $requestOrigin;
+        } else {
+            // Origen no permitido → bloquear con 403
+            $this->app->json(['error' => 'Origen no permitido por política CORS'], 403);
+            exit;
+        }
+
+        $this->app->response()->header('Access-Control-Allow-Origin',      $allowedOrigin);
+        $this->app->response()->header('Access-Control-Allow-Methods',     'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+        $this->app->response()->header('Access-Control-Allow-Headers',     'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+        $this->app->response()->header('Access-Control-Allow-Credentials', 'true');
+
+        // Responder inmediatamente a preflight OPTIONS
         if ($this->app->request()->method === 'OPTIONS') {
             $this->app->json(['message' => 'CORS preflight OK'], 200);
             exit;

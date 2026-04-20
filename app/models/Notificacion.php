@@ -8,6 +8,7 @@ class Notificacion extends Model {
     protected $table = 'notificaciones';
     public $timestamps = false;
 
+    // v4.0: campos reales de la tabla notificaciones
     protected $fillable = [
         'prestamo_id',
         'destinatario_id',
@@ -21,15 +22,15 @@ class Notificacion extends Model {
     ];
 
     protected $casts = [
-        'leida'         => 'boolean',
-        'email_enviado' => 'boolean',
+        'leida' => 'boolean',
+        'email_enviado' => 'boolean'
     ];
-
-    public function prestamo() {
-        return $this->belongsTo(Prestamo::class, 'prestamo_id');
-    }
 
     public function destinatario() {
         return $this->belongsTo(Usuario::class, 'destinatario_id');
+    }
+
+    public function prestamo() {
+        return $this->belongsTo(Prestamo::class, 'prestamo_id');
     }
 }

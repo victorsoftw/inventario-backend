@@ -31,9 +31,10 @@ class Espacio extends Model {
     }
     
     // Relación que trae a los usuarios mismos mediante la tabla pivote de responsables
+    // v4.0: rol_en_espacio fue eliminado de responsables_espacio
     public function usuariosResponsables() {
         return $this->belongsToMany(Usuario::class, 'responsables_espacio', 'espacio_id', 'usuario_id')
-                    ->withPivot(['rol_en_espacio', 'fecha_inicio', 'fecha_fin', 'activo'])
+                    ->withPivot(['fecha_inicio', 'fecha_fin', 'activo'])
                     ->wherePivot('activo', true);
     }
 }

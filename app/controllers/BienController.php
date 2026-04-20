@@ -4,6 +4,9 @@ namespace app\controllers;
 
 use flight\Engine;
 use app\models\Bien;
+use app\models\Articulo;
+use app\services\QrService;
+use app\services\GoogleDriveService;
 use Exception;
 
 class BienController {
@@ -21,18 +24,29 @@ class BienController {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        // V4: Filtrar por contexto de resguardo (Módulo 3 profesor)
+        if (isset($request->query['dado_de_baja'])) {
+            $query->where('dado_de_baja', filter_var($request->query['dado_de_baja'], FILTER_VALIDATE_BOOLEAN));
+        }
+
+        // RF-068 / RF-068b: Filtrar por contexto de resguardo
         if (isset($request->query['contexto_resguardo'])) {
             $query->where('contexto_resguardo', $request->query['contexto_resguardo']);
         }
 
+        if (isset($request->query['espacio_id'])) {
+            $query->where('espacio_id', $request->query['espacio_id']);
+        }
+
+        if (isset($request->query['edificio_id'])) {
+            $query->where('edificio_id', $request->query['edificio_id']);
+        }
+
         $user = $request->data->user ?? null;
 
-        // FASE 1: Seguridad Crítica - Scope de Propiedad para Profesor
+        // Seguridad: Profesor solo ve sus propios bienes
         if ($user && $user->rol === 'profesor') {
             $query->where('responsable_id', $user->user_id);
         } else {
-            // Si es administrador o secretaria, puede buscar por responsable_id
             if (isset($request->query['responsable_id'])) {
                 $query->where('responsable_id', $request->query['responsable_id']);
             }
@@ -43,84 +57,269 @@ class BienController {
         }
 
         $bienes = $query->get();
-
         return $this->app->json(['data' => $bienes], 200);
     }
 
+    public function show($id) {
+        $bien = Bien::with(['articulo.familia.serie', 'marca', 'modelo', 'tipoBien', 'espacio', 'edificio', 'responsable'])->find($id);
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
+        return $this->app->json(['data' => $bien], 200);
+    }
+
+    /**
+     * RF-023: Genera el num_inventario de 15 dígitos:
+     *   [serie 2] + [familia 2] + [articulo 4] + [correlativo 7]
+     * El correlativo es el máximo actual del artículo + 1, con padding de ceros.
+     */
+    private function generarNumInventario(Articulo $articulo): array {
+        $familia     = $articulo->familia;
+        $serie       = $familia->serie;
+
+        $serieCod    = str_pad($serie->codigo,   2, '0', STR_PAD_LEFT);
+        $familiaCod  = str_pad($familia->codigo, 2, '0', STR_PAD_LEFT);
+        $articuloCod = str_pad($articulo->codigo, 4, '0', STR_PAD_LEFT);
+
+        $prefijo = $serieCod . $familiaCod . $articuloCod;
+
+        // Buscar el correlativo máximo existente para este artículo
+        $ultimoBien = Bien::where('articulo_id', $articulo->id)
+            ->orderBy('num_inventario_interno', 'desc')
+            ->first();
+
+        $correlativo = 1;
+        if ($ultimoBien && $ultimoBien->num_inventario_interno) {
+            $correlativo = (int)$ultimoBien->num_inventario_interno + 1;
+        } else {
+            // Buscar por el prefijo en la columna completa como fallback
+            $ultimoBienPrefijo = Bien::where('num_inventario', 'like', $prefijo . '%')
+                ->orderBy('num_inventario', 'desc')
+                ->first();
+            if ($ultimoBienPrefijo) {
+                $correlativo = (int)substr($ultimoBienPrefijo->num_inventario, 8) + 1;
+            }
+        }
+
+        $correlativoStr = str_pad($correlativo, 7, '0', STR_PAD_LEFT);
+        $numInventario  = $prefijo . $correlativoStr;
+
+        return [
+            'num_inventario'          => $numInventario,
+            'serie_codigo'            => $serieCod,
+            'familia_codigo'          => $familiaCod,
+            'articulo_codigo'         => $articuloCod,
+            'num_inventario_interno'  => $correlativoStr,
+        ];
+    }
+
+    /**
+     * RF-023 a RF-028: Registrar un nuevo bien.
+     * Genera num_inventario, QR y sube a Drive.
+     * El trigger de BD genera num_resguardo usando contexto_resguardo.
+     */
     public function store() {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        // RF-031b y RF-058: contexto_resguardo obligatorio si se asigna responsable
-        if (isset($data['responsable_id']) && empty($data['contexto_resguardo'])) {
-            return $this->app->json(['error' => 'Si se asigna un responsable, el contexto_resguardo (edificio o carrera) es obligatorio'], 400);
+        // Validaciones obligatorias
+        $required = ['articulo_id', 'descripcion', 'edificio_id', 'contexto_resguardo'];
+        foreach ($required as $field) {
+            if (empty($data[$field])) {
+                return $this->app->json(['error' => "El campo '$field' es requerido"], 400);
+            }
+        }
+
+        // RF-031b: contexto_resguardo es obligatorio cuando hay responsable
+        $contextoValido = ['edificio', 'carrera'];
+        if (!in_array($data['contexto_resguardo'], $contextoValido)) {
+            return $this->app->json(['error' => "contexto_resguardo debe ser 'edificio' o 'carrera'"], 400);
+        }
+
+        // Cargar artículo con su jerarquía para generar el num_inventario
+        $articulo = Articulo::with(['familia.serie'])->find($data['articulo_id']);
+        if (!$articulo) {
+            return $this->app->json(['error' => 'Artículo no encontrado en catálogo'], 404);
+        }
+        if (!$articulo->familia || !$articulo->familia->serie) {
+            return $this->app->json(['error' => 'El artículo no tiene familia/serie configurada en el catálogo'], 422);
         }
 
         try {
+            // RF-023: Soporte para num_inventario manual o generado
+            if (!empty($data['num_inventario'])) {
+                $numInv = trim($data['num_inventario']);
+                if (strlen($numInv) !== 15 || !is_numeric($numInv)) {
+                    return $this->app->json(['error' => 'El número de inventario debe tener exáctamente 15 dígitos numéricos'], 400);
+                }
+                $inventarioData = [
+                    'num_inventario'         => $numInv,
+                    'serie_codigo'           => substr($numInv, 0, 2),
+                    'familia_codigo'         => substr($numInv, 2, 2),
+                    'articulo_codigo'        => substr($numInv, 4, 4),
+                    'num_inventario_interno' => substr($numInv, 8, 7)
+                ];
+            } else {
+                $inventarioData = $this->generarNumInventario($articulo);
+            }
+
             $bien = new Bien();
-            $bien->fill($data); // O lo asignas campo por campo por seguridad
-            
-            // RF-024: el trigger trg_generar_num_resguardo genera el num automáticamente en la DB
+            $bien->num_inventario         = $inventarioData['num_inventario'];
+            $bien->serie_codigo           = $inventarioData['serie_codigo'];
+            $bien->familia_codigo         = $inventarioData['familia_codigo'];
+            $bien->articulo_codigo        = $inventarioData['articulo_codigo'];
+            $bien->num_inventario_interno = $inventarioData['num_inventario_interno'];
+            $bien->articulo_id            = $data['articulo_id'];
+            $bien->descripcion            = $data['descripcion'];
+            $bien->edificio_id            = $data['edificio_id'];
+            $bien->contexto_resguardo     = $data['contexto_resguardo'];
+
+            // RF-024 / v7.0: Asociar el folio_siia_id correcto según el profesor y el contexto
+            if (!empty($data['responsable_id'])) {
+                $identificador = \app\models\ProfesorIdentificador::where('usuario_id', $data['responsable_id'])
+                    ->where('contexto', $data['contexto_resguardo'])
+                    ->first();
+                if ($identificador) {
+                    $bien->folio_siia_id = $identificador->folio_siia_id;
+                }
+            }
+
+            // Opcionales
+            if (isset($data['marca_id']))       $bien->marca_id       = $data['marca_id'];
+            if (isset($data['modelo_id']))      $bien->modelo_id      = $data['modelo_id'];
+            if (isset($data['num_serie']))      $bien->num_serie      = $data['num_serie'];
+            if (isset($data['costo']))          $bien->costo          = $data['costo'];
+            if (isset($data['num_factura']))    $bien->num_factura    = $data['num_factura'];
+            if (isset($data['tipo_bien_id']))   $bien->tipo_bien_id   = $data['tipo_bien_id'];
+            if (isset($data['estado']))         $bien->estado         = $data['estado'];
+            if (isset($data['estado_fisico_oficial'])) $bien->estado_fisico_oficial = $data['estado_fisico_oficial'];
+            if (isset($data['espacio_id']))     $bien->espacio_id     = $data['espacio_id'];
+            if (isset($data['responsable_id'])) $bien->responsable_id = $data['responsable_id'];
+            if (isset($data['nfc_uid']))        $bien->nfc_uid        = $data['nfc_uid'];
+            if (isset($data['registrado_por'])) $bien->registrado_por = $data['registrado_por'];
+
+            // RF-025 / RF-026: Generar QR y subir a Drive
+            $advertenciaQr    = null;
+            $advertenciaDrive = null;
+            $qrUrl = null;
+
+            try {
+                $qrService = new QrService();
+                $config    = $this->app->get('config');
+                $baseUrl   = rtrim($config['app']['url'] ?? 'http://localhost', '/');
+                $urlBien   = $baseUrl . '/bienes/' . $inventarioData['num_inventario'];
+                $qrPath    = $qrService->generateQr($urlBien, $inventarioData['num_inventario']);
+
+                // RF-026: Subir QR a Google Drive
+                try {
+                    $driveService = new GoogleDriveService();
+                    $qrUrl        = $driveService->uploadFile($qrPath, 'QR_' . $inventarioData['num_inventario'] . '.png', 'image/png');
+                    if (file_exists($qrPath)) unlink($qrPath);
+                } catch (Exception $de) {
+                    $advertenciaDrive = 'QR generado pero no subido a Drive: ' . $de->getMessage();
+                    if (file_exists($qrPath)) unlink($qrPath);
+                }
+            } catch (Exception $qe) {
+                $advertenciaQr = 'No se pudo generar el QR: ' . $qe->getMessage();
+            }
+
+            if ($qrUrl) $bien->qr_codigo = $qrUrl;
+
+            // Guardar (el trigger de BD asignará num_resguardo automáticamente)
             $bien->save();
             $bien->refresh();
+            $bien->load(['articulo', 'marca', 'modelo', 'espacio', 'edificio', 'responsable']);
 
-            return $this->app->json([
-                'message' => 'Bien creado exitosamente',
-                'data' => $bien
-            ], 201);
+            $response = [
+                'message' => 'Bien registrado exitosamente',
+                'data'    => $bien,
+            ];
+            if ($advertenciaQr)    $response['advertencia_qr']    = $advertenciaQr;
+            if ($advertenciaDrive) $response['advertencia_drive']  = $advertenciaDrive;
+
+            return $this->app->json($response, 201);
+
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al registrar bien: ' . $e->getMessage()], 500);
         }
     }
 
+    /**
+     * RF-030: Editar datos del bien.
+     * No se puede cambiar num_inventario.
+     */
     public function update($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
         $bien = Bien::find($id);
-        if (!$bien) {
-            return $this->app->json(['error' => 'Bien no encontrado'], 404);
-        }
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
-        if (isset($data['responsable_id']) && empty($data['contexto_resguardo']) && empty($bien->contexto_resguardo)) {
+        // contexto_resguardo es requerido si se cambia el responsable
+        if (!empty($data['responsable_id']) && empty($data['contexto_resguardo']) && empty($bien->contexto_resguardo)) {
             return $this->app->json(['error' => 'El campo contexto_resguardo es obligatorio'], 400);
         }
 
-        try {
-            $bien->fill($data);
-            $bien->save();
-            $bien->refresh(); // Para obtener posibles cambios de triggers
+        // Campos editables (num_inventario, num_resguardo son de solo lectura)
+        $editables = [
+            'descripcion', 'marca_id', 'modelo_id', 'num_serie', 'costo', 'num_factura',
+            'tipo_bien_id', 'estado', 'estado_fisico_oficial', 'espacio_id', 'edificio_id',
+            'responsable_id', 'contexto_resguardo', 'imagen_ruta', 'nfc_uid', 'activo'
+        ];
 
-            return $this->app->json([
-                'message' => 'Bien actualizado',
-                'data' => $bien
-            ], 200);
+        try {
+            foreach ($editables as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    if ($campo === 'activo') {
+                        $bien->$campo = filter_var($data[$campo], FILTER_VALIDATE_BOOLEAN);
+                    } else {
+                        $bien->$campo = $data[$campo];
+                    }
+                }
+            }
+            $bien->save();
+            $bien->refresh();
+
+            return $this->app->json(['message' => 'Bien actualizado', 'data' => $bien], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al actualizar bien: ' . $e->getMessage()], 500);
         }
     }
 
+    /**
+     * RF-031: Cambiar estado del bien (usable / obsoleto / baja / sin_usar / necesita_cambio)
+     */
     public function cambiarEstado($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
         $bien = Bien::find($id);
-        if (!$bien) {
-            return $this->app->json(['error' => 'Bien no encontrado'], 404);
-        }
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
         if (empty($data['estado'])) {
             return $this->app->json(['error' => 'El estado es requerido'], 400);
         }
 
+        $estadosValidos = ['usable', 'sin_usar', 'obsoleto', 'necesita_cambio'];
+        if (!in_array($data['estado'], $estadosValidos)) {
+            return $this->app->json([
+                'error' => 'Estado inválido. Valores permitidos: ' . implode(', ', $estadosValidos)
+            ], 400);
+        }
+
         try {
             $bien->estado = $data['estado'];
+
+            // Si la baja definitiva es requerida
+            if ($data['estado'] === 'obsoleto' && isset($data['dado_de_baja']) && $data['dado_de_baja']) {
+                $bien->dado_de_baja = true;
+                $bien->activo = false;
+            }
+
+            if (isset($data['estado_fisico_oficial'])) {
+                $bien->estado_fisico_oficial = $data['estado_fisico_oficial'];
+            }
+
             $bien->save();
-            
-            return $this->app->json([
-                'message' => 'Estado del bien actualizado',
-                'data' => $bien
-            ], 200);
+            return $this->app->json(['message' => 'Estado del bien actualizado', 'data' => $bien], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error: ' . $e->getMessage()], 500);
         }

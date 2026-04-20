@@ -5,11 +5,15 @@ namespace app\models;
 use Illuminate\Database\Eloquent\Model;
 
 class Familia extends Model {
+    // v4.0: tabla renombrada de catalogo_familias → familias
     protected $table = 'catalogo_familias';
     public $timestamps = false;
-    
+
     protected $fillable = [
-        'serie_id', 'codigo', 'nombre', 'activo'
+        'serie_id',
+        'codigo',
+        'nombre',
+        'activo'
     ];
 
     public function serie() {

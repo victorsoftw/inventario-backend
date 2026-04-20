@@ -2,7 +2,10 @@
 -- SISTEMA WEB DE GESTIÓN DE INVENTARIO - EDIFICIO III
 -- Universidad Tecnológica de la Costa
 -- Dirección de Tecnologías de la Información
--- Versión 3.0 | Santiago Ixcuintla, Nayarit - 2026
+-- Versión 7.0 | Santiago Ixcuintla, Nayarit - 2026
+-- Actualización: matriz de permisos por rol incorporada en datos iniciales (roles.permisos JSONB);
+--                secretaria solo gestiona CRUD de profesores (no de admin/director/secretaria);
+--                auditoría solo lectura para administrador.
 -- =============================================================================
 
 -- =============================================================================
@@ -118,6 +121,11 @@ CREATE TABLE roles (
     fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW()
 );
 
+-- CAMBIO v4.0: Se elimina el campo num_profesor de esta tabla.
+-- Los identificadores del profesor (número en edificio, número en carrera,
+-- adscripción y folio SIIA de cada contexto) se trasladan a la nueva tabla
+-- profesor_identificadores, que permite manejar los dos contextos de forma
+-- independiente y extensible.
 CREATE TABLE usuarios (
     id                  SERIAL          PRIMARY KEY,
     rol_id              INTEGER         REFERENCES roles(id),
@@ -125,10 +133,6 @@ CREATE TABLE usuarios (
     apellidos           VARCHAR(100)    NOT NULL,
     email               VARCHAR(150)    UNIQUE NOT NULL,
     password_hash       VARCHAR(255)    NOT NULL,
-    -- num_profesor: número asignado exclusivamente a usuarios con rol 'profesor'.
-    -- Se genera automáticamente por trigger al crear o actualizar el usuario.
-    -- Para cualquier otro rol el valor es NULL.
-    num_profesor        INTEGER         UNIQUE,
     puesto              VARCHAR(100),
     telefono            VARCHAR(20),
     activo              BOOLEAN         DEFAULT TRUE,
@@ -152,11 +156,48 @@ CREATE TABLE responsables_espacio (
 -- 5. MÓDULO DE INVENTARIO (BIENES)
 -- =============================================================================
 
+-- CAMBIO v4.0: La tabla folios_siia se amplía para registrar a qué profesor
+-- y a qué contexto pertenece cada folio. Un profesor tiene exactamente dos
+-- folios SIIA: uno para edificio y uno para carrera, ambos asignados por la
+-- universidad.
+-- Restricción UNIQUE adicional: (usuario_id, contexto) — garantiza que cada
+-- profesor tenga exactamente un folio SIIA por contexto.
 CREATE TABLE folios_siia (
     id                  SERIAL          PRIMARY KEY,
     folio               TEXT            UNIQUE NOT NULL,
+    usuario_id          INTEGER         NOT NULL REFERENCES usuarios(id),
+    -- 'edificio' | 'carrera'
+    contexto            VARCHAR(10)     NOT NULL CHECK (contexto IN ('edificio','carrera')),
     activo              BOOLEAN         DEFAULT TRUE,
-    fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW()
+    fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW(),
+    UNIQUE (usuario_id, contexto)
+);
+
+-- TABLA NUEVA v4.0 — núcleo del modelo dual de resguardo.
+-- Cada profesor con bienes a resguardar tiene hasta dos filas en esta tabla:
+--   - una para el contexto 'edificio' (salones, laboratorios)
+--   - otra para el contexto 'carrera' (cubículo, uso personal)
+-- Los números de profesor son asignados manualmente por la universidad y
+-- capturados por la secretaria al dar de alta al profesor en el sistema.
+-- Restricción UNIQUE: (usuario_id, contexto) — un profesor solo puede tener
+-- un identificador de edificio y uno de carrera.
+CREATE TABLE profesor_identificadores (
+    id                  SERIAL          PRIMARY KEY,
+    usuario_id          INTEGER         NOT NULL REFERENCES usuarios(id),
+    -- 'edificio' | 'carrera'
+    contexto            VARCHAR(10)     NOT NULL CHECK (contexto IN ('edificio','carrera')),
+    -- Número de profesor asignado por la universidad para este contexto.
+    -- Capturado manualmente por la secretaria.
+    num_profesor        INTEGER         NOT NULL,
+    -- Adscripción correspondiente a este contexto (edificio o carrera).
+    -- Siempre presente — se usa para generar num_resguardo.
+    adscripcion_id      INTEGER         NOT NULL REFERENCES adscripciones(id),
+    -- Folio SIIA fijo asignado por la universidad para este contexto.
+    -- Un profesor tiene un folio SIIA de edificio y otro de carrera.
+    folio_siia_id       INTEGER         NOT NULL REFERENCES folios_siia(id),
+    activo              BOOLEAN         DEFAULT TRUE,
+    fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW(),
+    UNIQUE (usuario_id, contexto)
 );
 
 CREATE TABLE bienes (
@@ -179,16 +220,22 @@ CREATE TABLE bienes (
     espacio_id              INTEGER         REFERENCES espacios(id),
     edificio_id             INTEGER         NOT NULL REFERENCES edificios(id),
     responsable_id          INTEGER         REFERENCES usuarios(id),
+    -- CAMPO NUEVO v4.0: elegido por la secretaria al registrar el bien.
+    -- Determina qué adscripción y num_profesor se usan para generar num_resguardo.
+    -- 'edificio' → bienes en salones / laboratorios
+    -- 'carrera'  → bienes en cubículo / uso personal
+    contexto_resguardo      VARCHAR(10)     NOT NULL CHECK (contexto_resguardo IN ('edificio','carrera')),
     imagen_ruta             VARCHAR(500),
     nfc_uid                 VARCHAR(100)    UNIQUE,
     qr_codigo               VARCHAR(200)    UNIQUE,
-    folio_siia_id           INTEGER         REFERENCES folios_siia(id),
+    -- CAMBIO v4.0: folio_siia_id eliminado de bienes.
+    -- El folio SIIA ahora está en profesor_identificadores (fijo por profesor y contexto).
     -- num_resguardo generado automáticamente por trigger.
-    -- Formato: {adscripciones.clave}-{usuarios.num_profesor}
-    -- Ej: 73113000-11
-    -- La primera parte viene de edificios.adscripcion_id → adscripciones.clave.
-    -- La segunda parte es el num_profesor del usuario responsable del bien
-    -- (campo exclusivo de usuarios con rol = 'profesor').
+    -- Formato: {adscripciones.clave}-{profesor_identificadores.num_profesor}
+    -- Ej: 73113100-07 (edificio) o 73113000-08 (carrera)
+    -- La adscripción y el num_profesor se determinan por contexto_resguardo,
+    -- buscando en profesor_identificadores WHERE usuario_id = responsable_id
+    -- AND contexto = contexto_resguardo.
     num_resguardo           VARCHAR(30)     UNIQUE,
     activo                  BOOLEAN         DEFAULT TRUE,
     dado_de_baja            BOOLEAN         DEFAULT FALSE,
@@ -221,9 +268,12 @@ CREATE TABLE prestamos (
     id                      SERIAL          PRIMARY KEY,
     folio                   VARCHAR(30)     UNIQUE NOT NULL,
     tipo_prestamo           VARCHAR(30)     NOT NULL CHECK (tipo_prestamo IN ('administrativo','entre_profesores')),
+    motivo_movimiento       VARCHAR(30)     CHECK (motivo_movimiento IN ('prestamo','cambio_usuario','revision','reparacion','otro')),
+    -- CAMBIO v6.0: autorizado_por_id eliminado. El director ya no aprueba ni rechaza
+    -- préstamos; solo recibe una notificación informativa para consulta.
+    -- La secretaria es quien gestiona y autoriza los movimientos.
     solicitante_id          INTEGER         NOT NULL REFERENCES usuarios(id),
     receptor_id             INTEGER         REFERENCES usuarios(id),
-    autorizado_por_id       INTEGER         REFERENCES usuarios(id),
     espacio_origen_id       INTEGER         REFERENCES espacios(id),
     espacio_destino_id      INTEGER         REFERENCES espacios(id),
     edificio_destino_id     INTEGER         REFERENCES edificios(id),
@@ -236,7 +286,9 @@ CREATE TABLE prestamos (
     fecha_prestamo          TIMESTAMPTZ,
     fecha_devolucion_est    DATE            NOT NULL,
     fecha_devolucion_real   TIMESTAMPTZ,
-    estado                  VARCHAR(20)     CHECK (estado IN ('pendiente','aprobado','rechazado','activo','devuelto','vencido')),
+    -- CAMBIO v6.0: se eliminan 'aprobado' y 'rechazado' del estado.
+    -- El director ya no aprueba ni rechaza. La secretaria gestiona todo el flujo.
+    estado                  VARCHAR(20)     CHECK (estado IN ('pendiente','activo','devuelto','vencido','cancelado')),
     pdf_generado            BOOLEAN         DEFAULT FALSE,
     pdf_ruta                VARCHAR(500),
     observaciones           TEXT,
@@ -262,7 +314,17 @@ CREATE TABLE notificaciones (
     id                  BIGSERIAL       PRIMARY KEY,
     prestamo_id         INTEGER         REFERENCES prestamos(id),
     destinatario_id     INTEGER         NOT NULL REFERENCES usuarios(id),
-    tipo                VARCHAR(50)     NOT NULL CHECK (tipo IN ('nuevo_prestamo','prestamo_devuelto','prestamo_vencido','prestamo_entre_profesores')),
+    -- CAMBIO v6.0: se agregan dos tipos nuevos:
+    --   'aviso_director'   → notificación solo informativa para el director (sin acción)
+    --   'formato_secretaria' → notificación a la secretaria con el formato listo para imprimir
+    tipo                VARCHAR(50)     NOT NULL CHECK (tipo IN (
+                            'nuevo_prestamo',
+                            'prestamo_devuelto',
+                            'prestamo_vencido',
+                            'prestamo_entre_profesores',
+                            'aviso_director',
+                            'formato_secretaria'
+                        )),
     titulo              VARCHAR(200)    NOT NULL,
     mensaje             TEXT            NOT NULL,
     leida               BOOLEAN         DEFAULT FALSE,
@@ -278,13 +340,17 @@ CREATE TABLE notificaciones (
 
 CREATE TABLE documentos_generados (
     id                  SERIAL          PRIMARY KEY,
-    tipo_documento      VARCHAR(50)     NOT NULL CHECK (tipo_documento IN ('finalizacion_prestamo','reporte_inventario','reporte_prestamos','resguardo','otro')),
+    tipo_documento      VARCHAR(50)     NOT NULL CHECK (tipo_documento IN ('finalizacion_prestamo','reporte_inventario','reporte_prestamos','resguardo','movimiento_bienes','otro')),
     prestamo_id         INTEGER         REFERENCES prestamos(id),
     titulo              VARCHAR(200)    NOT NULL,
     archivo_ruta        VARCHAR(500)    NOT NULL,
     tamanio_bytes       INTEGER,
     generado_por        INTEGER         NOT NULL REFERENCES usuarios(id),
     firmado             BOOLEAN         DEFAULT FALSE,
+    -- CAMBIO v6.0: indica que este documento debe mostrarse a la secretaria
+    -- como formato listo para imprimir (Movimiento Interno de Bienes u otros).
+    -- La notificación de tipo 'formato_secretaria' referenciará este documento.
+    para_secretaria     BOOLEAN         DEFAULT FALSE,
     contenido_json      JSONB,
     fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW()
 );
@@ -335,78 +401,46 @@ CREATE TABLE historial_auditoria (
 -- 12. ÍNDICES
 -- =============================================================================
 
-CREATE INDEX idx_bienes_edificio_id        ON bienes(edificio_id);
-CREATE INDEX idx_bienes_espacio_id         ON bienes(espacio_id);
-CREATE INDEX idx_bienes_responsable_id     ON bienes(responsable_id);
-CREATE INDEX idx_bienes_articulo_id        ON bienes(articulo_id);
-CREATE INDEX idx_bienes_num_resguardo      ON bienes(num_resguardo);
-CREATE INDEX idx_usuarios_rol_id           ON usuarios(rol_id);
-CREATE INDEX idx_usuarios_num_profesor     ON usuarios(num_profesor);
-CREATE INDEX idx_prestamos_solicitante_id  ON prestamos(solicitante_id);
-CREATE INDEX idx_prestamos_estado          ON prestamos(estado);
+CREATE INDEX idx_bienes_edificio_id          ON bienes(edificio_id);
+CREATE INDEX idx_bienes_espacio_id           ON bienes(espacio_id);
+CREATE INDEX idx_bienes_responsable_id       ON bienes(responsable_id);
+CREATE INDEX idx_bienes_articulo_id          ON bienes(articulo_id);
+CREATE INDEX idx_bienes_num_resguardo        ON bienes(num_resguardo);
+CREATE INDEX idx_bienes_contexto_resguardo   ON bienes(contexto_resguardo);
+CREATE INDEX idx_usuarios_rol_id             ON usuarios(rol_id);
+CREATE INDEX idx_prestamos_solicitante_id    ON prestamos(solicitante_id);
+CREATE INDEX idx_prestamos_estado            ON prestamos(estado);
 CREATE INDEX idx_notificaciones_destinatario ON notificaciones(destinatario_id);
-CREATE INDEX idx_notificaciones_leida      ON notificaciones(leida);
+CREATE INDEX idx_notificaciones_leida        ON notificaciones(leida);
 CREATE INDEX idx_responsables_espacio_usuario ON responsables_espacio(usuario_id);
 CREATE INDEX idx_responsables_espacio_espacio ON responsables_espacio(espacio_id);
-CREATE INDEX idx_adscripciones_clave       ON adscripciones(clave);
+CREATE INDEX idx_adscripciones_clave         ON adscripciones(clave);
+-- NUEVOS v4.0
+CREATE INDEX idx_profesor_identificadores_usuario  ON profesor_identificadores(usuario_id);
+CREATE INDEX idx_profesor_identificadores_contexto ON profesor_identificadores(contexto);
+CREATE INDEX idx_folios_siia_usuario               ON folios_siia(usuario_id);
+CREATE INDEX idx_folios_siia_contexto              ON folios_siia(contexto);
 
 -- =============================================================================
 -- 13. TRIGGERS
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- TRIGGER: trg_asignar_num_profesor
--- Asigna automáticamente un num_profesor correlativo a usuarios con rol 'profesor'.
--- Para cualquier otro rol establece num_profesor = NULL.
--- Se ejecuta BEFORE INSERT OR UPDATE en la tabla usuarios.
--- -----------------------------------------------------------------------------
-
-CREATE OR REPLACE FUNCTION fn_asignar_num_profesor()
-RETURNS TRIGGER AS $$
-DECLARE
-    v_rol_nombre VARCHAR(50);
-    v_siguiente  INTEGER;
-BEGIN
-    -- Obtener el nombre del rol asignado
-    SELECT nombre INTO v_rol_nombre
-    FROM roles
-    WHERE id = NEW.rol_id;
-
-    IF v_rol_nombre = 'profesor' THEN
-        -- Solo asignar si aún no tiene num_profesor
-        IF NEW.num_profesor IS NULL THEN
-            SELECT COALESCE(MAX(num_profesor), 0) + 1
-            INTO v_siguiente
-            FROM usuarios
-            WHERE num_profesor IS NOT NULL;
-
-            NEW.num_profesor := v_siguiente;
-        END IF;
-    ELSE
-        -- Cualquier otro rol no lleva num_profesor
-        NEW.num_profesor := NULL;
-    END IF;
-
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_asignar_num_profesor
-    BEFORE INSERT OR UPDATE ON usuarios
-    FOR EACH ROW
-    EXECUTE FUNCTION fn_asignar_num_profesor();
-
--- -----------------------------------------------------------------------------
--- TRIGGER: trg_generar_num_resguardo
+-- TRIGGER: trg_generar_num_resguardo  (ACTUALIZADO v4.0)
 -- Genera automáticamente el num_resguardo al insertar un bien.
--- Formato: {adscripciones.clave}-{usuarios.num_profesor}
--- Ej: 73113000-11
---   - Primera parte: clave de adscripción del edificio del bien
---     (edificios.adscripcion_id → adscripciones.clave)
---   - Segunda parte: num_profesor del usuario responsable del bien
---     (bienes.responsable_id → usuarios.num_profesor)
--- Requisito: el responsable_id debe apuntar a un usuario con rol 'profesor'
--- (num_profesor NOT NULL).
+-- Formato: {adscripciones.clave}-{profesor_identificadores.num_profesor}
+-- Ej: 73113100-07 (edificio) | 73113000-08 (carrera)
+--
+-- Lógica BEFORE INSERT en bienes:
+--   1. Lee bienes.responsable_id (el profesor) y bienes.contexto_resguardo
+--   2. Busca en profesor_identificadores WHERE usuario_id = responsable_id
+--      AND contexto = contexto_resguardo
+--   3. De esa fila obtiene adscripcion_id → JOIN a adscripciones.clave
+--   4. De esa misma fila obtiene num_profesor
+--   5. Compone: {adscripciones.clave}-{num_profesor con cero-relleno a 2 dígitos}
+--
+-- Si no existe fila en profesor_identificadores para ese contexto, lanza error.
+-- Esto obliga a capturar los identificadores del profesor antes de asignarle bienes.
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION fn_generar_num_resguardo()
@@ -420,27 +454,25 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Paso 1: obtener clave de adscripción del edificio
-    SELECT a.clave INTO v_clave_adscripcion
-    FROM edificios e
-    JOIN adscripciones a ON a.id = e.adscripcion_id
-    WHERE e.id = NEW.edificio_id;
+    -- Paso 1 y 2: buscar en profesor_identificadores según responsable y contexto
+    SELECT a.clave, pi.num_profesor
+    INTO v_clave_adscripcion, v_num_profesor
+    FROM profesor_identificadores pi
+    JOIN adscripciones a ON a.id = pi.adscripcion_id
+    WHERE pi.usuario_id = NEW.responsable_id
+      AND pi.contexto   = NEW.contexto_resguardo
+      AND pi.activo     = TRUE;
 
-    IF v_clave_adscripcion IS NULL THEN
-        RAISE EXCEPTION 'No se puede generar num_resguardo: el edificio % no tiene adscripcion_id configurado.', NEW.edificio_id;
+    IF v_clave_adscripcion IS NULL OR v_num_profesor IS NULL THEN
+        RAISE EXCEPTION
+            'No se puede generar num_resguardo: no existe un identificador activo en '
+            'profesor_identificadores para el usuario id=% y contexto=%. '
+            'Registre los identificadores del profesor antes de asignarle bienes.',
+            NEW.responsable_id, NEW.contexto_resguardo;
     END IF;
 
-    -- Paso 2: obtener num_profesor del responsable del bien
-    SELECT u.num_profesor INTO v_num_profesor
-    FROM usuarios u
-    WHERE u.id = NEW.responsable_id;
-
-    IF v_num_profesor IS NULL THEN
-        RAISE EXCEPTION 'No se puede generar num_resguardo: el usuario responsable (id=%) no tiene num_profesor asignado. Solo usuarios con rol profesor pueden ser responsables de bienes con resguardo.', NEW.responsable_id;
-    END IF;
-
-    -- Paso 3: componer el num_resguardo
-    NEW.num_resguardo := v_clave_adscripcion || '-' || v_num_profesor::TEXT;
+    -- Paso 3: componer num_resguardo con num_profesor con cero-relleno a 2 dígitos
+    NEW.num_resguardo := v_clave_adscripcion || '-' || LPAD(v_num_profesor::TEXT, 2, '0');
 
     RETURN NEW;
 END;
@@ -486,10 +518,13 @@ CREATE TRIGGER trg_prefill_costo_factura
     EXECUTE FUNCTION fn_prefill_costo_factura();
 
 -- -----------------------------------------------------------------------------
--- TRIGGER: trg_notificar_prestamo_profesor
--- Al insertar un préstamo con tipo_prestamo = 'entre_profesores', genera
--- automáticamente una notificación para cada usuario con rol 'administrador'
--- y cada usuario con rol 'secretaria'.
+-- TRIGGER: trg_notificar_prestamo_profesor  (ACTUALIZADO v6.0)
+-- Al insertar un préstamo con tipo_prestamo = 'entre_profesores':
+--   1. Notifica al DIRECTOR con tipo 'aviso_director' — solo informativa, sin acción.
+--   2. Notifica a la SECRETARIA con tipo 'formato_secretaria' — indica que hay
+--      un formato de Movimiento Interno de Bienes listo para imprimir.
+--   3. Notifica al ADMINISTRADOR con tipo 'prestamo_entre_profesores' (sin cambios).
+-- El director ya NO aprueba ni rechaza préstamos en v6.0.
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION fn_notificar_prestamo_profesor()
@@ -498,23 +533,45 @@ DECLARE
     v_destinatario RECORD;
     v_titulo       VARCHAR(200);
     v_mensaje      TEXT;
+    v_tipo_notif   VARCHAR(50);
 BEGIN
     IF NEW.tipo_prestamo = 'entre_profesores' THEN
-        v_titulo  := 'Nuevo préstamo entre profesores: ' || NEW.folio;
-        v_mensaje := 'El profesor (id=' || NEW.solicitante_id || ') ha iniciado el préstamo ' || NEW.folio || '. Requiere revisión.';
 
         FOR v_destinatario IN
-            SELECT u.id
+            SELECT u.id, r.nombre AS rol
             FROM usuarios u
             JOIN roles r ON r.id = u.rol_id
-            WHERE r.nombre IN ('administrador', 'secretaria')
+            WHERE r.nombre IN ('administrador', 'secretaria', 'director')
               AND u.activo = TRUE
         LOOP
+            IF v_destinatario.rol = 'director' THEN
+                -- Solo informativa: el director ve el movimiento pero no actúa
+                v_tipo_notif := 'aviso_director';
+                v_titulo     := 'Aviso: préstamo entre profesores registrado — ' || NEW.folio;
+                v_mensaje    := 'Se registró el préstamo ' || NEW.folio ||
+                                ' (profesor id=' || NEW.solicitante_id ||
+                                '). Sin acción requerida, solo para su conocimiento.';
+
+            ELSIF v_destinatario.rol = 'secretaria' THEN
+                -- Notificación con formato listo para imprimir
+                v_tipo_notif := 'formato_secretaria';
+                v_titulo     := 'Formato listo para imprimir: ' || NEW.folio;
+                v_mensaje    := 'El formato de Movimiento Interno de Bienes del préstamo ' ||
+                                NEW.folio || ' está listo. Por favor imprímalo y recabe las firmas.';
+
+            ELSE
+                -- Administrador: notificación estándar
+                v_tipo_notif := 'prestamo_entre_profesores';
+                v_titulo     := 'Nuevo préstamo entre profesores: ' || NEW.folio;
+                v_mensaje    := 'El profesor (id=' || NEW.solicitante_id ||
+                                ') ha iniciado el préstamo ' || NEW.folio || '.';
+            END IF;
+
             INSERT INTO notificaciones (
                 prestamo_id, destinatario_id, tipo,
                 titulo, mensaje, canal
             ) VALUES (
-                NEW.id, v_destinatario.id, 'prestamo_entre_profesores',
+                NEW.id, v_destinatario.id, v_tipo_notif,
                 v_titulo, v_mensaje, 'app'
             );
         END LOOP;
@@ -557,11 +614,101 @@ CREATE TRIGGER trg_actualizar_timestamps_bienes
 -- =============================================================================
 
 -- Roles del sistema
-INSERT INTO roles (nombre, descripcion) VALUES
-    ('administrador', 'Acceso total al sistema'),
-    ('director',      'Acceso de lectura y reportes'),
-    ('secretaria',    'Gestión de inventario y préstamos'),
-    ('profesor',      'Acceso a sus espacios y préstamos entre profesores');
+-- CAMBIO v7.0: campo permisos JSONB actualizado con la matriz completa por módulo.
+-- Convención de valores:
+--   "crud"         → crear, leer, actualizar, eliminar
+--   "read"         → solo lectura
+--   "none"         → sin acceso
+--   "create_view"  → crear y ver los propios (profesor en préstamos)
+--   "view_own"     → ver solo los propios (profesor en bienes/resguardos/notificaciones)
+--   "view_notify"  → solo recibe notificaciones informativas (director en préstamos entre profesores)
+--   "generate"     → solo generar reportes (director y secretaria en reportes)
+--   "read_only"    → solo lectura sin generar (administrador en auditoría)
+--
+-- Regla de usuarios (imagen 1):
+--   Administrador → CRUD de admin, director, secretaria y profesor
+--   Secretaria    → CRUD solo de profesor; sin acceso a admin/director/secretaria
+INSERT INTO roles (nombre, descripcion, permisos) VALUES
+(
+  'administrador',
+  'Acceso total al sistema',
+  '{
+    "adscripciones":             "crud",
+    "series_familias_articulos": "crud",
+    "marcas_modelos_tipos":      "crud",
+    "edificios_espacios":        "crud",
+    "usuarios_admin_dir_sec":    "crud",
+    "usuarios_profesor":         "crud",
+    "bienes":                    "crud",
+    "resguardos":                "crud",
+    "prestamos_entre_profesores":"crud",
+    "prestamos_externos":        "crud",
+    "notificaciones":            "crud",
+    "reportes":                  "crud",
+    "auditoria":                 "read_only",
+    "folios_siia_identificadores":"crud"
+  }'
+),
+(
+  'director',
+  'Acceso de solo lectura y notificaciones informativas de préstamos',
+  '{
+    "adscripciones":             "none",
+    "series_familias_articulos": "none",
+    "marcas_modelos_tipos":      "none",
+    "edificios_espacios":        "none",
+    "usuarios_admin_dir_sec":    "none",
+    "usuarios_profesor":         "none",
+    "bienes":                    "read",
+    "resguardos":                "read",
+    "prestamos_entre_profesores":"view_notify",
+    "prestamos_externos":        "none",
+    "notificaciones":            "view_own",
+    "reportes":                  "generate",
+    "auditoria":                 "none",
+    "folios_siia_identificadores":"none"
+  }'
+),
+(
+  'secretaria',
+  'Gestión operativa de inventario, bienes, préstamos y profesores',
+  '{
+    "adscripciones":             "none",
+    "series_familias_articulos": "crud",
+    "marcas_modelos_tipos":      "none",
+    "edificios_espacios":        "none",
+    "usuarios_admin_dir_sec":    "none",
+    "usuarios_profesor":         "crud",
+    "bienes":                    "crud",
+    "resguardos":                "crud",
+    "prestamos_entre_profesores":"crud",
+    "prestamos_externos":        "crud",
+    "notificaciones":            "view_own",
+    "reportes":                  "generate",
+    "auditoria":                 "none",
+    "folios_siia_identificadores":"crud"
+  }'
+),
+(
+  'profesor',
+  'Acceso a sus espacios asignados y solicitud de préstamos entre profesores',
+  '{
+    "adscripciones":             "none",
+    "series_familias_articulos": "none",
+    "marcas_modelos_tipos":      "none",
+    "edificios_espacios":        "none",
+    "usuarios_admin_dir_sec":    "none",
+    "usuarios_profesor":         "none",
+    "bienes":                    "view_own",
+    "resguardos":                "view_own",
+    "prestamos_entre_profesores":"create_view",
+    "prestamos_externos":        "none",
+    "notificaciones":            "view_own",
+    "reportes":                  "none",
+    "auditoria":                 "none",
+    "folios_siia_identificadores":"none"
+  }'
+);
 
 -- Tipos de bien
 INSERT INTO tipos_bien (nombre, descripcion) VALUES
@@ -596,5 +743,5 @@ INSERT INTO configuracion_reportes (nombre, tipo, formato_salida, roles_permitid
     ('Bitácora de auditoría',       'auditoria',   'pdf',   '["administrador"]');
 
 -- =============================================================================
--- FIN DEL SCRIPT
+-- FIN DEL SCRIPT — v7.0
 -- =============================================================================

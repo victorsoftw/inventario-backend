@@ -16,7 +16,7 @@ class CatalogoController {
     }
 
     // ==========================================
-    // SERIES
+    // SERIES  (tabla: series, campo: descripcion)
     // ==========================================
     public function getSeries() {
         $request = $this->app->request();
@@ -31,12 +31,17 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['codigo']) || empty($data['nombre'])) {
-            return $this->app->json(['error' => 'El código y el nombre son obligatorios'], 400);
+        // v4.0: campo es 'descripcion', no 'nombre'
+        if (empty($data['codigo']) || empty($data['descripcion'])) {
+            return $this->app->json(['error' => 'El código y la descripción son obligatorios'], 400);
         }
 
         try {
-            $serie = Serie::create($data);
+            $serie = Serie::create([
+                'codigo'      => $data['codigo'],
+                'descripcion' => $data['descripcion'],
+                'activo'      => $data['activo'] ?? true,
+            ]);
             return $this->app->json(['message' => 'Serie creada', 'data' => $serie], 201);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al crear serie: ' . $e->getMessage()], 500);
@@ -46,12 +51,14 @@ class CatalogoController {
     public function updateSerie($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
-        
+
         $serie = Serie::find($id);
         if (!$serie) return $this->app->json(['error' => 'Serie no encontrada'], 404);
 
         try {
-            $serie->fill($data);
+            if (isset($data['codigo']))      $serie->codigo      = $data['codigo'];
+            if (isset($data['descripcion'])) $serie->descripcion = $data['descripcion'];
+            if (isset($data['activo']))      $serie->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $serie->save();
             return $this->app->json(['message' => 'Serie actualizada', 'data' => $serie], 200);
         } catch (Exception $e) {
@@ -73,11 +80,14 @@ class CatalogoController {
     }
 
     // ==========================================
-    // FAMILIAS
+    // FAMILIAS  (tabla: familias, campo: descripcion)
     // ==========================================
     public function getFamilias() {
         $request = $this->app->request();
         $query = Familia::with('serie');
+        if (isset($request->query['serie_id'])) {
+            $query->where('serie_id', $request->query['serie_id']);
+        }
         if (isset($request->query['activo'])) {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
         }
@@ -88,12 +98,18 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        if (empty($data['serie_id']) || empty($data['codigo']) || empty($data['nombre'])) {
-            return $this->app->json(['error' => 'El serie_id, código y nombre son obligatorios'], 400);
+        // v4.0: campo es 'descripcion', no 'nombre'
+        if (empty($data['serie_id']) || empty($data['codigo']) || empty($data['descripcion'])) {
+            return $this->app->json(['error' => 'El serie_id, código y descripción son obligatorios'], 400);
         }
 
         try {
-            $familia = Familia::create($data);
+            $familia = Familia::create([
+                'serie_id'    => $data['serie_id'],
+                'codigo'      => $data['codigo'],
+                'descripcion' => $data['descripcion'],
+                'activo'      => $data['activo'] ?? true,
+            ]);
             $familia->load('serie');
             return $this->app->json(['message' => 'Familia creada', 'data' => $familia], 201);
         } catch (Exception $e) {
@@ -104,12 +120,15 @@ class CatalogoController {
     public function updateFamilia($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
-        
+
         $familia = Familia::find($id);
         if (!$familia) return $this->app->json(['error' => 'Familia no encontrada'], 404);
 
         try {
-            $familia->fill($data);
+            if (isset($data['serie_id']))    $familia->serie_id    = $data['serie_id'];
+            if (isset($data['codigo']))      $familia->codigo      = $data['codigo'];
+            if (isset($data['descripcion'])) $familia->descripcion = $data['descripcion'];
+            if (isset($data['activo']))      $familia->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $familia->save();
             $familia->load('serie');
             return $this->app->json(['message' => 'Familia actualizada', 'data' => $familia], 200);
@@ -132,10 +151,17 @@ class CatalogoController {
     }
 
     // ==========================================
-    // ARTÍCULOS
+    // ARTÍCULOS  (tabla: catalogo_articulos, campo: descripcion)
     // ==========================================
     public function getArticulos() {
-        $query = Articulo::with(['familia.serie', 'tipoBien']);
+        $request = $this->app->request();
+        $query = Articulo::with(['familia.serie']);
+        if (isset($request->query['familia_id'])) {
+            $query->where('familia_id', $request->query['familia_id']);
+        }
+        if (isset($request->query['activo'])) {
+            $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
+        }
         return $this->app->json(['data' => $query->get()], 200);
     }
 
@@ -143,7 +169,8 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        $required = ['familia_id', 'codigo', 'nombre'];
+        // v4.0: campo es 'descripcion', no 'nombre'
+        $required = ['familia_id', 'codigo', 'descripcion'];
         foreach ($required as $field) {
             if (empty($data[$field])) {
                 return $this->app->json(['error' => "El campo $field es obligatorio"], 400);
@@ -151,8 +178,15 @@ class CatalogoController {
         }
 
         try {
-            $articulo = Articulo::create($data);
-            $articulo->load(['familia.serie', 'tipoBien']);
+            $articulo = Articulo::create([
+                'familia_id'  => $data['familia_id'],
+                'codigo'      => $data['codigo'],
+                'descripcion' => $data['descripcion'],
+                'precio'      => $data['precio']      ?? null,
+                'num_factura' => $data['num_factura'] ?? null,
+                'activo'      => $data['activo']      ?? true,
+            ]);
+            $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo creado', 'data' => $articulo], 201);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al crear artículo: ' . $e->getMessage()], 500);
@@ -162,14 +196,19 @@ class CatalogoController {
     public function updateArticulo($id) {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
-        
+
         $articulo = Articulo::find($id);
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
         try {
-            $articulo->fill($data);
+            if (isset($data['familia_id']))  $articulo->familia_id  = $data['familia_id'];
+            if (isset($data['codigo']))      $articulo->codigo      = $data['codigo'];
+            if (isset($data['descripcion'])) $articulo->descripcion = $data['descripcion'];
+            if (isset($data['precio']))      $articulo->precio      = $data['precio'];
+            if (isset($data['num_factura'])) $articulo->num_factura = $data['num_factura'];
+            if (isset($data['activo']))      $articulo->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $articulo->save();
-            $articulo->load(['familia.serie', 'tipoBien']);
+            $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo actualizado', 'data' => $articulo], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al actualizar artículo: ' . $e->getMessage()], 500);
@@ -181,12 +220,11 @@ class CatalogoController {
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
         try {
-            // Dado que la tabla catalogo_articulos no tiene una columna 'activo', hacemos Soft Delete si estuviera configurado,
-            // pero como no hay columna, hacemos hard delete. Fallará con 500 en DB contraints (ej. 23503) si ya tiene bienes registrados.
-            $articulo->delete();
-            return $this->app->json(['message' => 'Artículo eliminado'], 200);
+            $articulo->activo = false;
+            $articulo->save();
+            return $this->app->json(['message' => 'Artículo desactivado'], 200);
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'No es posible eliminar el artículo debido a restricciones de integridad (probable porque ya existen bienes de este artículo registrados).'], 409);
+            return $this->app->json(['error' => 'No es posible desactivar el artículo: ' . $e->getMessage()], 409);
         }
     }
 }

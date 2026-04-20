@@ -11,6 +11,9 @@ class Edificio extends Model {
     protected $fillable = [
         'nombre',
         'clave',
+        'direccion',
+        'adscripcion_id',
+        'num_adscripcion',
         'activo'
     ];
 

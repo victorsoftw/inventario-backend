@@ -5,13 +5,15 @@ namespace app\models;
 use Illuminate\Database\Eloquent\Model;
 
 class Serie extends Model {
+    // v4.0: tabla renombrada de catalogo_series → series
     protected $table = 'catalogo_series';
-    
-    // Desactivamos timestamps automáticos porque la DB maneja fecha_hora_registro por DEFAULT NOW()
     public $timestamps = false;
-    
+
     protected $fillable = [
-        'codigo', 'nombre', 'descripcion', 'activo'
+        'codigo',
+        'nombre',
+        'descripcion',
+        'activo'
     ];
 
     public function familias() {

@@ -21,6 +21,12 @@ $app = Flight::app();
  * P.S. When you require a php file and that file returns an array, the array
  * will be returned by the require statement where you can assign it to a var.
  */
+// Redirigir errores PHP al log, nunca al body de la respuesta.
+// Si los errores se imprimen en el body, el frontend recibirá texto en vez de JSON.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
+
 $config = require('config.php');
 
 /*

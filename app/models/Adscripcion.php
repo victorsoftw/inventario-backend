@@ -11,8 +11,9 @@ class Adscripcion extends Model {
     protected $fillable = [
         'clave',
         'descripcion',
-        'padre_id',
+        'adscripcion_padre_id',
         'nivel',
+        'es_hoja',
         'activo'
     ];
 
@@ -22,10 +23,10 @@ class Adscripcion extends Model {
     ];
 
     public function padre() {
-        return $this->belongsTo(Adscripcion::class, 'padre_id');
+        return $this->belongsTo(Adscripcion::class, 'adscripcion_padre_id');
     }
 
     public function hijas() {
-        return $this->hasMany(Adscripcion::class, 'padre_id');
+        return $this->hasMany(Adscripcion::class, 'adscripcion_padre_id');
     }
 }
