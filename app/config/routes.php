@@ -16,6 +16,7 @@ use app\middlewares\JwtMiddleware;
 use app\middlewares\AdminOrSecretariaMiddleware;
 use app\middlewares\DirectorReadOnlyMiddleware;
 use app\middlewares\CorsMiddleware;
+use app\controllers\AuditoriaController;
 use flight\Engine;
 use flight\net\Router;
 
@@ -27,6 +28,13 @@ use flight\net\Router;
 // Grupo principal de la API (/api). 
 // Se aplican los middlewares de CORS (para el frontend) y Seguridad a todo lo que esté dentro.
 $router->group('/api', function(Router $router) use ($app) {
+
+    // ========================================================================
+    // MÓDULO 10: AUDITORÍA (RF-045A)
+    // ========================================================================
+    $router->group('/auditoria', function() use ($router, $app) {
+        $router->get('', [ new AuditoriaController($app), 'index' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
 
     // ========================================================================
     // MÓDULO 1: AUTENTICACIÓN Y CONTROL DE ACCESO
@@ -139,11 +147,11 @@ $router->group('/api', function(Router $router) use ($app) {
         // RF-070 / RF-073: Crear solicitud de préstamo (entre_profesores genera notificación via trigger BD)
         $router->post('', [ new PrestamoController($app), 'store' ]);
 
-        // RF-033: Aprobar préstamo
-        $router->patch('/@id:[0-9]+/aprobar', [ new PrestamoController($app), 'aprobar' ]);
+        // RF-033: Imprimir formulario (y aprobar automáticamente)
+        $router->patch('/@id:[0-9]+/imprimir', [ new PrestamoController($app), 'imprimir' ]);
 
-        // RF-034: Rechazar préstamo con motivo
-        $router->patch('/@id:[0-9]+/rechazar', [ new PrestamoController($app), 'rechazar' ]);
+        // RF-034: Cancelar préstamo
+        $router->patch('/@id:[0-9]+/cancelar', [ new PrestamoController($app), 'cancelar' ]);
 
         // RF-035: Registrar devolución
         $router->patch('/@id:[0-9]+/devolver', [ new PrestamoController($app), 'devolver' ]);
@@ -232,7 +240,6 @@ $router->group('/api', function(Router $router) use ($app) {
         // Al no ser rol 'profesor', BienController saltará el candado y verá el global
         $router->get('/bienes', [ new BienController($app), 'index' ]);
         $router->get('/bienes/@id:[0-9]+', [ new BienController($app), 'show' ]); // En caso de requerir el detalle singular
-
         // FASE 3: Módulo 4 - Fiscalización y Auditoría (RF-051)
         // Permisos para invocar lectura de documentos PDF de resguardos e inventarios.
         // Al correr bajo GET, superan el ReadOnlyMiddleware.

@@ -1,6 +1,8 @@
 <?php
 
-// app/middleware/JwtMiddleware.php
+// app/middlewares/JwtMiddleware.php
+namespace app\middlewares;
+
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Firebase\JWT\ExpiredException;

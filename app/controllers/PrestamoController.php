@@ -120,30 +120,33 @@ class PrestamoController {
     }
 
     /**
-     * RF-061: Activar préstamo (Secretaria/Admin). 
-     * Pasa de pendiente a activo.
+     * RF-061: Imprimir formulario de préstamo (Secretaria). 
+     * Pasa de pendiente a aprobado al imprimir, para que el director firme.
      */
-    public function activar($id) {
+    public function imprimir($id) {
         $user = $this->app->request()->data->user ?? null;
         if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
-            return $this->app->json(['error' => 'Solo la Secretaria o el Administrador pueden activar un préstamo'], 403);
+            return $this->app->json(['error' => 'Solo la Secretaria o el Administrador pueden imprimir y aprobar un préstamo'], 403);
         }
 
         $prestamo = Prestamo::find($id);
         if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
 
         if ($prestamo->estado !== 'pendiente') {
-            return $this->app->json(['error' => 'Solo se pueden activar préstamos en estado pendiente'], 400);
+            return $this->app->json(['error' => 'Solo se pueden imprimir préstamos en estado pendiente'], 400);
         }
 
         try {
-            $prestamo->estado         = 'activo';
-            $prestamo->fecha_prestamo = date('Y-m-d H:i:s');
+            $prestamo->estado         = 'aprobado';
+            $prestamo->fecha_prestamo = date('Y-m-d H:i:s'); // Se considera otorgado
+            
+            // Simular impresión/generación de PDF o registrar que se generó un documento
+            $prestamo->pdf_generado = true;
             $prestamo->save();
 
-            return $this->app->json(['message' => 'Préstamo activado exitosamente', 'data' => $prestamo], 200);
+            return $this->app->json(['message' => 'Formulario impreso y préstamo aprobado exitosamente', 'data' => $prestamo], 200);
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al activar: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al imprimir: ' . $e->getMessage()], 500);
         }
     }
 

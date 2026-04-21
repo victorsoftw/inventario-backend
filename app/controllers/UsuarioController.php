@@ -59,14 +59,19 @@ class UsuarioController {
             return $this->app->json(['error' => 'El email ya está registrado'], 400);
         }
 
-        // v7.0 RBAC: Secretaria solo puede crear roles de tipo 'profesor'
+        // v7.0 RBAC: Validación basada en JSON de permisos
         $authUser = $request->data->user ?? null;
-        if ($authUser && $authUser->rol === 'secretaria') {
+        if ($authUser) {
+            $dbRol = Rol::where('nombre', $authUser->rol)->first();
             $rolDestino = Rol::find($data['rol_id']);
-            if (!$rolDestino || $rolDestino->nombre !== 'profesor') {
-                return $this->app->json([
-                    'error' => 'No tiene permisos para crear usuarios con este rol. La secretaria solo puede gestionar profesores.'
-                ], 403);
+            if ($dbRol && $rolDestino) {
+                $permisos = is_string($dbRol->permisos) ? json_decode($dbRol->permisos, true) : $dbRol->permisos;
+                $puedenCrear = $permisos['usuarios']['crear'] ?? [];
+                if (!in_array($rolDestino->nombre, $puedenCrear)) {
+                    return $this->app->json([
+                        'error' => "No tiene permisos para crear usuarios con el rol: {$rolDestino->nombre}."
+                    ], 403);
+                }
             }
         }
 
@@ -134,16 +139,26 @@ class UsuarioController {
             return $this->app->json(['error' => 'Usuario no encontrado'], 404);
         }
 
-        // v7.0 RBAC: Secretaria solo puede gestionar roles de tipo 'profesor'
+        // v7.0 RBAC: Validación basada en JSON de permisos
         $authUser = $request->data->user ?? null;
-        if ($authUser && $authUser->rol === 'secretaria') {
-            if ($usuario->rol->nombre !== 'profesor') {
-                return $this->app->json(['error' => 'No tiene permisos para editar a este usuario. La secretaria solo gestiona profesores.'], 403);
-            }
-            if (isset($data['rol_id'])) {
-                $rolDestino = Rol::find($data['rol_id']);
-                if (!$rolDestino || $rolDestino->nombre !== 'profesor') {
-                    return $this->app->json(['error' => 'No tiene permisos para asignar este rol.'], 403);
+        if ($authUser) {
+            $dbRol = Rol::where('nombre', $authUser->rol)->first();
+            if ($dbRol) {
+                $rawPermisos = $dbRol->permisos;
+                $permisos = is_string($rawPermisos) ? json_decode($rawPermisos, true) : json_decode(json_encode($rawPermisos), true);
+                $puedenEditar = $permisos['usuarios']['editar'] ?? [];
+                
+                $usuarioRoleName = $usuario->rol->nombre ?? '';
+                if (!in_array($usuarioRoleName, $puedenEditar)) {
+                    return $this->app->json(['error' => 'No tiene permisos para editar a este usuario.'], 403);
+                }
+                
+                if (isset($data['rol_id']) && $data['rol_id'] != $usuario->rol_id) {
+                    $rolDestino = Rol::find($data['rol_id']);
+                    $destinoRoleName = $rolDestino->nombre ?? '';
+                    if ($rolDestino && !in_array($destinoRoleName, $puedenEditar)) {
+                        return $this->app->json(['error' => 'No tiene permisos para asignar este rol.'], 403);
+                    }
                 }
             }
         }
@@ -202,9 +217,9 @@ class UsuarioController {
                 'message' => 'Usuario actualizado exitosamente',
                 'data' => $usuario
             ], 200);
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            return $this->app->json(['error' => 'Error al actualizar usuario: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error crítico al actualizar usuario: ' . $e->getMessage() . ' en ' . $e->getFile() . ':' . $e->getLine()], 500);
         }
     }
 
