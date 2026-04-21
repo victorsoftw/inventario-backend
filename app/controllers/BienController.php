@@ -6,6 +6,7 @@ use flight\Engine;
 use app\models\Bien;
 use app\models\Articulo;
 use app\services\QrService;
+use app\services\BarcodeService;
 use app\services\GoogleDriveService;
 use Exception;
 
@@ -196,32 +197,40 @@ class BienController {
             if (isset($data['nfc_uid']))        $bien->nfc_uid        = $data['nfc_uid'];
             if (isset($data['registrado_por'])) $bien->registrado_por = $data['registrado_por'];
 
-            // RF-025 / RF-026: Generar QR y subir a Drive
+            // RF-025 / RF-026: Generar QR, Código de Barras y subir a Drive
             $advertenciaQr    = null;
+            $advertenciaBarcode = null;
             $advertenciaDrive = null;
             $qrUrl = null;
+            $barcodeUrl = null;
 
             try {
                 $qrService = new QrService();
+                $barcodeService = new BarcodeService();
                 $config    = $this->app->get('config');
                 $baseUrl   = rtrim($config['app']['url'] ?? 'http://localhost', '/');
                 $urlBien   = $baseUrl . '/bienes/' . $inventarioData['num_inventario'];
                 $qrPath    = $qrService->generateQr($urlBien, $inventarioData['num_inventario']);
+                $barcodePath = $barcodeService->generateBarcode($inventarioData['num_inventario']);
 
-                // RF-026: Subir QR a Google Drive
+                // RF-026: Subir QR y Barcode a Google Drive
                 try {
                     $driveService = new GoogleDriveService();
                     $qrUrl        = $driveService->uploadFile($qrPath, 'QR_' . $inventarioData['num_inventario'] . '.png', 'image/png');
                     if (file_exists($qrPath)) unlink($qrPath);
+                    $barcodeUrl   = $driveService->uploadFile($barcodePath, 'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png');
+                    if (file_exists($barcodePath)) unlink($barcodePath);
                 } catch (Exception $de) {
-                    $advertenciaDrive = 'QR generado pero no subido a Drive: ' . $de->getMessage();
+                    $advertenciaDrive = 'Imágenes generadas pero no subidas a Drive: ' . $de->getMessage();
                     if (file_exists($qrPath)) unlink($qrPath);
+                    if (file_exists($barcodePath)) unlink($barcodePath);
                 }
             } catch (Exception $qe) {
-                $advertenciaQr = 'No se pudo generar el QR: ' . $qe->getMessage();
+                $advertenciaQr = 'No se pudo generar QR o Código de Barras: ' . $qe->getMessage();
             }
 
             if ($qrUrl) $bien->qr_codigo = $qrUrl;
+            if ($barcodeUrl) $bien->codigo_barras = $barcodeUrl;
 
             // Guardar (el trigger de BD asignará num_resguardo automáticamente)
             $bien->save();
@@ -322,6 +331,57 @@ class BienController {
             return $this->app->json(['message' => 'Estado del bien actualizado', 'data' => $bien], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * RF: Generar etiqueta imprimible PDF con el Código de Barras
+     */
+    public function etiqueta($id) {
+        $bien = Bien::with(['articulo', 'marca', 'modelo'])->find($id);
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
+
+        try {
+            // Generar barcode localmente o en memoria (base64) para el PDF
+            $barcodeService = new BarcodeService();
+            $generator = new \Picqer\Barcode\BarcodeGeneratorPNG();
+            $barcodeData = $generator->getBarcode($bien->num_inventario, $generator::TYPE_CODE_128, 2, 60);
+            $barcodeBase64 = 'data:image/png;base64,' . base64_encode($barcodeData);
+
+            $bienArr = [
+                'descripcion'    => $bien->descripcion,
+                'marca_nombre'   => $bien->marca->nombre ?? 'N/A',
+                'modelo_nombre'  => $bien->modelo->nombre ?? 'N/A',
+                'num_serie'      => $bien->num_serie ?? 'S/N',
+                'num_inventario' => $bien->num_inventario
+            ];
+
+            ob_start();
+            $bienData = $bienArr;
+            $barcode_base64 = $barcodeBase64;
+            // The view variables
+            $bien = $bienData; // Overwrite $bien for view extraction
+            include __DIR__ . '/../views/pdf_etiqueta.php';
+            $html = ob_get_clean();
+
+            $pdfService = new \app\services\PdfService();
+            // Etiqueta de 80x40 mm aprox (en puntos: 80mm ~ 226pt, 40mm ~ 113pt)
+            $pdfPath = $pdfService->generateFromHtml($html, 'etiqueta_' . $id, [0, 0, 226, 113], 'landscape');
+
+            if (file_exists($pdfPath)) {
+                $this->app->response()
+                    ->header('Content-Type', 'application/pdf')
+                    ->header('Content-Disposition', 'inline; filename="etiqueta_' . $id . '.pdf"')
+                    ->write(file_get_contents($pdfPath))
+                    ->send();
+                // Clean up temp file
+                unlink($pdfPath);
+                return;
+            } else {
+                return $this->app->json(['error' => 'No se pudo generar el PDF'], 500);
+            }
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al generar etiqueta: ' . $e->getMessage()], 500);
         }
     }
 }

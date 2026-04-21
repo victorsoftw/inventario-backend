@@ -11,12 +11,11 @@ class PdfService {
     /**
      * Convierte una estructura HTML/CSS a un archivo PDF físico temporal.
      * Soporta tablas cruzadas, márgenes y fuentes predeterminadas.
-     * 
-     * @param string $html Código fuente HTML a compilar.
-     * @param string $filenameBase Nombre base para el archivo temporal.
+     * @param string|array $paper Tamaño del papel (default 'Letter')
+     * @param string $orientation Orientación del papel (default 'portrait')
      * @return string Ruta absoluta del archivo PDF resultante.
      */
-    public function generateFromHtml(string $html, string $filenameBase): string {
+    public function generateFromHtml(string $html, string $filenameBase, $paper = 'Letter', string $orientation = 'portrait'): string {
         try {
             $options = new Options();
             $options->set('defaultFont', 'Helvetica');
@@ -27,8 +26,8 @@ class PdfService {
             $dompdf = new Dompdf($options);
             $dompdf->loadHtml($html);
             
-            // Ajustar el tamaño del papel oficial tamaño Carta
-            $dompdf->setPaper('Letter', 'portrait');
+            // Ajustar el tamaño del papel oficial
+            $dompdf->setPaper($paper, $orientation);
 
             // Renderiza el árbol HTML
             $dompdf->render();
