@@ -33,6 +33,7 @@ class Bien extends Model {
         'imagen_ruta',
         'nfc_uid',
         'qr_codigo',
+        'codigo_barras',
         'activo',
         'dado_de_baja',
         'registrado_por'

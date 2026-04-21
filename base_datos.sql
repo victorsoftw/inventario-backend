@@ -228,6 +228,7 @@ CREATE TABLE bienes (
     imagen_ruta             VARCHAR(500),
     nfc_uid                 VARCHAR(100)    UNIQUE,
     qr_codigo               VARCHAR(200)    UNIQUE,
+    codigo_barras           VARCHAR(20)     UNIQUE,
     -- CAMBIO v4.0: folio_siia_id eliminado de bienes.
     -- El folio SIIA ahora está en profesor_identificadores (fijo por profesor y contexto).
     -- num_resguardo generado automáticamente por trigger.

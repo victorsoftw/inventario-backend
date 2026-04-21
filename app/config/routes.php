@@ -111,14 +111,16 @@ $router->group('/api', function(Router $router) use ($app) {
     // - Secretaria: Su Bloque 2 (Registro del Día a Día). Etiqueta NFC, códigos QR.
     $router->group('/bienes', function() use ($router, $app) {
         $router->get('', [ new BienController($app), 'index' ]);
-        $router->post('', [ new BienController($app), 'store' ]); 
-        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); 
-        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); 
-    }, [ JwtMiddleware::class ]); // Protected purely by jwt but controlled by user id scope internally
+        $router->post('', [ new BienController($app), 'store' ]); //crear bien
+        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); //actualizar bien
+        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); //cambiar estado de un bien
+    }, [ JwtMiddleware::class ]);
 
-    // MÓDULO 6: GESTIÓN DE PRÉSTAMOS (ENTRE PROFESORES)
-    $router->group('/prestamos/internos', function() use ($router, $app) {
-        // Bloque 3: Operatividad de préstamos de profesores
+    // ========================================================================
+    // MÓDULO 6: GESTIÓN DE PRÉSTAMOS
+    // ========================================================================
+    $router->group('/prestamos', function() use ($router, $app) {
+        // RF-032: Listar préstamos con filtros (estado, tipo, solicitante)
         $router->get('', [ new PrestamoController($app), 'index' ]);
         $router->post('', [ new PrestamoController($app), 'store' ]); // Peticion Profesor
         $router->patch('/@id:[0-9]+/imprimir', [ new PrestamoController($app), 'imprimir' ]); // Secretaria imprime=aprueba

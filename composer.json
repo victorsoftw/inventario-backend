@@ -31,7 +31,7 @@
         "google/apiclient": "^2.19",
         "illuminate/database": "^12.55",
         "phpoffice/phpspreadsheet": "^5.5",
-        "picqer/php-barcode-generator": "*",
+        "picqer/php-barcode-generator": "^3.2",
         "tracy/tracy": "^2.9"
     },
     "config": {
