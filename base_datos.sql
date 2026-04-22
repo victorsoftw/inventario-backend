@@ -2,7 +2,7 @@
 -- SISTEMA WEB DE GESTIÓN DE INVENTARIO - EDIFICIO III
 -- Universidad Tecnológica de la Costa
 -- Dirección de Tecnologías de la Información
--- Versión 7.0 | Santiago Ixcuintla, Nayarit - 2026
+-- Versión 7.0 Con migracion a v8.0 | Santiago Ixcuintla, Nayarit - 2026
 -- Actualización: matriz de permisos por rol incorporada en datos iniciales (roles.permisos JSONB);
 --                secretaria solo gestiona CRUD de profesores (no de admin/director/secretaria);
 --                auditoría solo lectura para administrador.
