@@ -202,11 +202,8 @@ CREATE TABLE profesor_identificadores (
 
 CREATE TABLE bienes (
     id                      SERIAL          PRIMARY KEY,
-    num_inventario          VARCHAR(30)     UNIQUE NOT NULL,
-    serie_codigo            VARCHAR(2)      NOT NULL,
-    familia_codigo          VARCHAR(2)      NOT NULL,
-    articulo_codigo         VARCHAR(4)      NOT NULL,
-    num_inventario_interno  VARCHAR(10)     NOT NULL,
+    num_inventario          VARCHAR(30)     UNIQUE,
+    num_inventario_interno  VARCHAR(7)      NOT NULL CHECK (num_inventario_interno ~ '^09[0-9]{5}$'),
     articulo_id             INTEGER         NOT NULL REFERENCES catalogo_articulos(id),
     descripcion             VARCHAR(255)    NOT NULL,
     marca_id                INTEGER         REFERENCES marcas(id),
@@ -214,7 +211,7 @@ CREATE TABLE bienes (
     num_serie               VARCHAR(100),
     costo                   NUMERIC(12,2),  -- se pre-llena desde catalogo_articulos.precio
     num_factura             VARCHAR(60),    -- se pre-llena desde catalogo_articulos.num_factura
-    tipo_bien_id            INTEGER         REFERENCES tipos_bien(id),
+    tipo_bien_id            INTEGER         NOT NULL REFERENCES tipos_bien(id),
     estado                  VARCHAR(20)     CHECK (estado IN ('usable','sin_usar','obsoleto','necesita_cambio')),
     estado_fisico_oficial   CHAR(1)         CHECK (estado_fisico_oficial IN ('B','R','M')),
     espacio_id              INTEGER         REFERENCES espacios(id),
@@ -228,7 +225,7 @@ CREATE TABLE bienes (
     imagen_ruta             VARCHAR(500),
     nfc_uid                 VARCHAR(100)    UNIQUE,
     qr_codigo               VARCHAR(200)    UNIQUE,
-    codigo_barras           VARCHAR(20)     UNIQUE,
+    codigo_barras           VARCHAR(200)     UNIQUE,
     -- CAMBIO v4.0: folio_siia_id eliminado de bienes.
     -- El folio SIIA ahora está en profesor_identificadores (fijo por profesor y contexto).
     -- num_resguardo generado automáticamente por trigger.
@@ -485,9 +482,43 @@ CREATE TRIGGER trg_generar_num_resguardo
     EXECUTE FUNCTION fn_generar_num_resguardo();
 
 -- -----------------------------------------------------------------------------
--- TRIGGER: trg_prefill_costo_factura
--- Pre-llena costo y num_factura desde catalogo_articulos al insertar un bien.
--- Pueden sobreescribirse individualmente si el bien tiene un valor distinto.
+-- TRIGGER: trg_generar_num_inventario (NUEVO v8.0)
+-- Genera num_inventario a partir del catálogo
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_generar_num_inventario()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_serie_codigo    VARCHAR(2);
+    v_familia_codigo  VARCHAR(2);
+    v_articulo_codigo VARCHAR(4);
+BEGIN
+    SELECT cs.codigo, cf.codigo, ca.codigo
+    INTO v_serie_codigo, v_familia_codigo, v_articulo_codigo
+    FROM catalogo_articulos ca
+    JOIN catalogo_familias cf ON cf.id = ca.familia_id
+    JOIN catalogo_series cs ON cs.id = cf.serie_id
+    WHERE ca.id = NEW.articulo_id;
+
+    IF v_serie_codigo IS NULL THEN
+        RAISE EXCEPTION
+            'No se puede generar num_inventario: articulo_id=% no existe o su cadena está incompleta.',
+            NEW.articulo_id;
+    END IF;
+
+    NEW.num_inventario := v_serie_codigo || v_familia_codigo || v_articulo_codigo || NEW.num_inventario_interno;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_generar_num_inventario
+    BEFORE INSERT ON bienes
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_generar_num_inventario();
+
+-- -----------------------------------------------------------------------------
+-- TRIGGER: trg_prefill_costo_factura (ACTUALIZADO v8.0)
+-- Pre-llena costo, num_factura Y tipo_bien_id
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION fn_prefill_costo_factura()
@@ -495,9 +526,10 @@ RETURNS TRIGGER AS $$
 DECLARE
     v_precio        NUMERIC(12,2);
     v_num_factura   VARCHAR(60);
+    v_tipo_bien_id  INTEGER;
 BEGIN
-    SELECT precio, num_factura
-    INTO v_precio, v_num_factura
+    SELECT precio, num_factura, tipo_bien_id
+    INTO v_precio, v_num_factura, v_tipo_bien_id
     FROM catalogo_articulos
     WHERE id = NEW.articulo_id;
 
@@ -507,6 +539,10 @@ BEGIN
 
     IF NEW.num_factura IS NULL THEN
         NEW.num_factura := v_num_factura;
+    END IF;
+
+    IF NEW.tipo_bien_id IS NULL THEN
+        NEW.tipo_bien_id := v_tipo_bien_id;
     END IF;
 
     RETURN NEW;
