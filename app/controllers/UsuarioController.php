@@ -59,17 +59,22 @@ class UsuarioController {
             return $this->app->json(['error' => 'El email ya está registrado'], 400);
         }
 
-        // v7.0 RBAC: Validación basada en JSON de permisos
+        // v7.0 RBAC: Validación basada en la estructura plana de permisos JSONB.
+        // La BD guarda: "usuarios_admin_dir_sec": "crud" | "usuarios_profesor": "crud"
+        // Secretaria solo puede crear profesores (usuarios_profesor=crud), no admin/dir/sec.
         $authUser = $request->data->user ?? null;
-        if ($authUser) {
+        if ($authUser && $authUser->rol !== 'administrador') {
             $dbRol = Rol::where('nombre', $authUser->rol)->first();
             $rolDestino = Rol::find($data['rol_id']);
             if ($dbRol && $rolDestino) {
-                $permisos = is_string($dbRol->permisos) ? json_decode($dbRol->permisos, true) : $dbRol->permisos;
-                $puedenCrear = $permisos['usuarios']['crear'] ?? [];
-                if (!in_array($rolDestino->nombre, $puedenCrear)) {
+                $permisos = is_array($dbRol->permisos) ? $dbRol->permisos : (json_decode($dbRol->permisos, true) ?? []);
+                $rolNombre = $rolDestino->nombre;
+                // Determinar qué clave de permiso aplica
+                $clavePermiso = ($rolNombre === 'profesor') ? 'usuarios_profesor' : 'usuarios_admin_dir_sec';
+                $permiso = $permisos[$clavePermiso] ?? 'none';
+                if (!in_array($permiso, ['crud', 'create'])) {
                     return $this->app->json([
-                        'error' => "No tiene permisos para crear usuarios con el rol: {$rolDestino->nombre}."
+                        'error' => "No tiene permisos para crear usuarios con el rol: {$rolNombre}."
                     ], 403);
                 }
             }
@@ -139,24 +144,25 @@ class UsuarioController {
             return $this->app->json(['error' => 'Usuario no encontrado'], 404);
         }
 
-        // v7.0 RBAC: Validación basada en JSON de permisos
+        // v7.0 RBAC: Validación basada en la estructura plana de permisos JSONB.
         $authUser = $request->data->user ?? null;
-        if ($authUser) {
+        if ($authUser && $authUser->rol !== 'administrador') {
             $dbRol = Rol::where('nombre', $authUser->rol)->first();
             if ($dbRol) {
-                $rawPermisos = $dbRol->permisos;
-                $permisos = is_string($rawPermisos) ? json_decode($rawPermisos, true) : json_decode(json_encode($rawPermisos), true);
-                $puedenEditar = $permisos['usuarios']['editar'] ?? [];
-                
+                $permisos = is_array($dbRol->permisos) ? $dbRol->permisos : (json_decode($dbRol->permisos, true) ?? []);
                 $usuarioRoleName = $usuario->rol->nombre ?? '';
-                if (!in_array($usuarioRoleName, $puedenEditar)) {
+                $clavePermiso = ($usuarioRoleName === 'profesor') ? 'usuarios_profesor' : 'usuarios_admin_dir_sec';
+                $permiso = $permisos[$clavePermiso] ?? 'none';
+                if (!in_array($permiso, ['crud', 'update'])) {
                     return $this->app->json(['error' => 'No tiene permisos para editar a este usuario.'], 403);
                 }
-                
+                // Validar también el rol destino si se cambia
                 if (isset($data['rol_id']) && $data['rol_id'] != $usuario->rol_id) {
                     $rolDestino = Rol::find($data['rol_id']);
                     $destinoRoleName = $rolDestino->nombre ?? '';
-                    if ($rolDestino && !in_array($destinoRoleName, $puedenEditar)) {
+                    $claveDestino = ($destinoRoleName === 'profesor') ? 'usuarios_profesor' : 'usuarios_admin_dir_sec';
+                    $permisoDestino = $permisos[$claveDestino] ?? 'none';
+                    if (!in_array($permisoDestino, ['crud', 'update'])) {
                         return $this->app->json(['error' => 'No tiene permisos para asignar este rol.'], 403);
                     }
                 }

@@ -782,3 +782,10 @@ INSERT INTO configuracion_reportes (nombre, tipo, formato_salida, roles_permitid
 -- =============================================================================
 -- FIN DEL SCRIPT — v7.0
 -- =============================================================================
+
+-- Usuarios base con credenciales para testeo:
+INSERT INTO usuarios (rol_id, nombre, apellidos, email, password_hash) VALUES
+(1, 'César', 'Mendoza', 'cmendoza@utdelacosta.edu.mx', '$2y$10$GOrRApFwOJVkOfiYXaGy0.65m0IsAzbJaWiU5LEXccoXM/XCLFMmC'),
+(2, 'Luis', 'Espinoza', 'lespinoza@utdelacosta.edu.mx', '$2y$10$z1IXobyXHubUUDezHiEwnuNqVVOT/ByFwtSXP0COCrO28SHl71y3m'),
+(3, 'Paola', 'Herrera', 'pherrera@utdelacosta.edu.mx', '$2y$10$KbQS3mxQKcXnJ5974IoOZ.28NAs8eIMwAEC4gk1qr1/Enb3am2V7G'),
+(4, 'Roberto', 'Torres', 'rtorres@utdelacosta.edu.mx', '$2y$10$u2TmXPYAEUtrM5RdLonxbuBAIyIXP4dP.pO2kvacNBomr.YFcJK.m');
