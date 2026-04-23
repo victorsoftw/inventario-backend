@@ -16,7 +16,10 @@ use Tracy\Debugger;
  * @var Engine $app     FlightPHP app instance
  **********************************************/
 
-
+// ✅ Registrar el config en el contenedor de Flight.
+// Esto permite que cualquier clase (ej. JwtMiddleware) lo lea
+// usando $app->get('config')['jwt_secret'] sin importar la capa.
+$app->set('config', $config);
 
 /*********************************************
  *           Session Service Setup           *
