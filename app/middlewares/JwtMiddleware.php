@@ -8,6 +8,7 @@ use Firebase\JWT\Key;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\SignatureInvalidException;
 use flight\Engine;
+use Exception;
 
 class JwtMiddleware {
 
@@ -43,9 +44,9 @@ class JwtMiddleware {
             $this->app->request()->data->user = $decoded;
 
         } catch (ExpiredException $e) {
-            $this->app->jsonHalt(['error' => 'El token ha expirado'], 401);
+            $this->app->jsonHalt(['error' => 'El token ha expirado. Inicia sesión de nuevo.'], 401);
         } catch (SignatureInvalidException $e) {
-            $this->app->jsonHalt(['error' => 'Firma de token inválida'], 401);
+            $this->app->jsonHalt(['error' => 'Firma de token inválida.'], 401);
         } catch (Exception $e) {
             $this->app->jsonHalt(['error' => 'Token inválido: ' . $e->getMessage()], 401);
         }
