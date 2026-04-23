@@ -22,23 +22,26 @@ class NotificacionController {
         $request = $this->app->request();
         $user    = $request->data->user ?? null;
 
-        // Si es profesor/director los limitamos a las suyas; admin puede consultar por usuario_id
+        $query = Notificacion::query();
+
+        // Si es profesor/director/secretaria los limitamos a las suyas
         if ($user && in_array($user->rol, ['profesor', 'director', 'secretaria'])) {
-            $usuarioId = $user->user_id;
+            $query->where('destinatario_id', $user->user_id);
         } else {
+            // Es administrador. Si envía usuario_id, filtramos por él.
+            // Si no, devolvemos TODAS las notificaciones del sistema (RF-038).
             $usuarioId = $request->query['usuario_id'] ?? null;
-            if (!$usuarioId) {
-                return $this->app->json(['error' => 'El parámetro usuario_id es requerido'], 400);
+            if ($usuarioId) {
+                $query->where('destinatario_id', $usuarioId);
             }
         }
-
-        $query = Notificacion::where('usuario_id', $usuarioId);
 
         if (isset($request->query['leida'])) {
             $query->where('leida', filter_var($request->query['leida'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        $notificaciones = $query->orderBy('creado_en', 'desc')->get();
+        // Ordenamos por fecha de registro descendente
+        $notificaciones = $query->orderBy('fecha_hora_registro', 'desc')->get();
 
         return $this->app->json([
             'data'      => $notificaciones,
@@ -90,7 +93,7 @@ class NotificacionController {
         }
 
         try {
-            $actualizadas = Notificacion::where('usuario_id', $usuarioId)
+            $actualizadas = Notificacion::where('destinatario_id', $usuarioId)
                 ->where('leida', false)
                 ->update(['leida' => true]);
 
