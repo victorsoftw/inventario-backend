@@ -108,7 +108,9 @@ El **Sistema Web de Gestión de Inventario del Edificio III** de la UT Costa tie
 | RF-023 | Generar `num_inventario` automáticamente (15 dígitos) | Pendiente | |
 | RF-024 | Generar `num_resguardo` automáticamente según contexto (`edificio` / `carrera`) | Pendiente | Trigger usa `profesor_identificadores` |
 | RF-025 | Generar código QR con URL al bien | Pendiente | |
-| RF-026 | Subir QR e imagen del bien a Google Drive | Pendiente | |
+| RF-025B | Generar Código de Barras (CODE_128) a partir de `num_inventario` | Implementado | Usa BarcodeService |
+| RF-026 | Subir QR, Barcode e imagen del bien a Google Drive | Pendiente | |
+| RF-027 | Generar etiqueta ZPL/PDF/HTML para impresora (80x40mm) | Implementado | Endpoint `/api/bienes/@id/etiqueta` |
 | RF-028 | Registrar UID de etiqueta NFC (opcional) | Pendiente | |
 | RF-029 | Listar bienes con filtros | Pendiente | |
 | RF-030 | Editar datos del bien | Pendiente | |

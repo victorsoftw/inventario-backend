@@ -114,7 +114,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('', [ new BienController($app), 'store' ]); //crear bien
         $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); //actualizar bien
         $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); //cambiar estado de un bien
-        $router->get('/@id:[0-9]+/etiqueta', [ new BienController($app), 'etiqueta' ]); //generar etiqueta zebra (PDF/HTML)
+        $router->get('/@id:[0-9]+/etiqueta', [ new BienController($app), 'etiqueta' ]); //generar codigo de barras
     }, [ JwtMiddleware::class ]);
 
     // ========================================================================
