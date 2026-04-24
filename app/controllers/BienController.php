@@ -450,4 +450,67 @@ class BienController {
             $this->app->json(['error' => 'No se pudo generar el PDF'], 500);
         }
     }
+
+    /**
+     * POST /bienes/{id}/imagen
+     * Sube la foto del bien a Google Drive y guarda la URL en bienes.imagen_ruta.
+     * Recibe: multipart/form-data con campo "imagen" (JPEG/PNG/WEBP, máx 5MB).
+     */
+    public function uploadImagen($id) {
+        $bien = Bien::find($id);
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
+
+        // Verificar que se recibió el archivo
+        if (empty($_FILES['imagen'])) {
+            return $this->app->json(['error' => 'Se requiere el campo "imagen" como archivo (multipart/form-data)'], 400);
+        }
+
+        $file = $_FILES['imagen'];
+
+        // Validar errores de subida
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            return $this->app->json(['error' => 'Error al subir el archivo: código ' . $file['error']], 400);
+        }
+
+        // Validar tipo MIME
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($file['tmp_name']);
+        if (!in_array($mimeType, $allowedMimes)) {
+            return $this->app->json(['error' => 'Formato no permitido. Solo JPEG, PNG o WEBP.'], 400);
+        }
+
+        // Validar tamaño (5 MB máximo)
+        if ($file['size'] > 5 * 1024 * 1024) {
+            return $this->app->json(['error' => 'La imagen no puede superar los 5 MB.'], 400);
+        }
+
+        try {
+            $extension = match ($mimeType) {
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+                default      => 'jpg',
+            };
+
+            $driveFilename = 'BIEN_' . $bien->num_inventario . '_IMG.' . $extension;
+
+            $driveService  = new GoogleDriveService();
+            $driveUrl      = $driveService->uploadFile($file['tmp_name'], $driveFilename, $mimeType);
+
+            // Guardar URL en BD
+            $bien->imagen_ruta = $driveUrl;
+            $bien->save();
+
+            return $this->app->json([
+                'message'     => 'Imagen subida correctamente',
+                'imagen_url'  => $driveUrl,
+                'bien_id'     => $bien->id,
+                'num_inventario' => $bien->num_inventario,
+            ], 200);
+
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al subir imagen a Drive: ' . $e->getMessage()], 500);
+        }
+    }
 }

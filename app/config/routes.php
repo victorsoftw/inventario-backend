@@ -130,7 +130,13 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('/@id:[0-9]+/etiqueta/qr',     [ new BienController($app), 'etiquetaQr' ]);     // PDF código QR
         // NFC: devuelve JSON con los datos para programar el tag en el frontend
         $router->get('/@id:[0-9]+/etiqueta/nfc',    [ new BienController($app), 'etiquetaNfc' ]);    // datos para tag NFC
+
+        // --- IMAGEN DEL BIEN ---
+        // multipart/form-data con campo "imagen" (JPEG/PNG/WEBP, máx 5MB)
+        // Sube a Drive y guarda la URL en bienes.imagen_ruta
+        $router->post('/@id:[0-9]+/imagen',         [ new BienController($app), 'uploadImagen' ]);   // subir foto del bien
     }, [ JwtMiddleware::class ]);
+
 
 
     // ========================================================================
