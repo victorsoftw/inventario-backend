@@ -17,29 +17,54 @@ class GoogleDriveService {
 
         try {
             $config = \Flight::get('config');
-            $credentialsPath = $config['google_drive']['credentials_path']
-                ?? __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+            $driveConfig = $config['google_drive'] ?? [];
         } catch (\Throwable $e) {
-            $credentialsPath = __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+            $driveConfig = [];
         }
 
-        if (!file_exists($credentialsPath)) {
-            throw new Exception("Falta el archivo de credenciales de Google Drive en: $credentialsPath");
+        $this->folderId = $driveConfig['folder_id'] ?? '';
+
+        // ── MODO A: OAuth2 con refresh_token (usuario real — soporta Mi Unidad normal) ──
+        $oauthTokenPath = __DIR__ . '/../../app/config/oauth_token.json';
+        $oauthCredPath  = __DIR__ . '/../../app/config/oauth2_credentials.json';
+
+        if (file_exists($oauthTokenPath) && file_exists($oauthCredPath)) {
+            $this->client->setAuthConfig($oauthCredPath);
+            $this->client->addScope(Drive::DRIVE_FILE);
+            $this->client->setAccessType('offline');
+
+            $token = json_decode(file_get_contents($oauthTokenPath), true);
+            $this->client->setAccessToken($token);
+
+            // Refrescar el token si expiró
+            if ($this->client->isAccessTokenExpired()) {
+                if (!empty($token['refresh_token'])) {
+                    $newToken = $this->client->fetchAccessTokenWithRefreshToken($token['refresh_token']);
+                    // Preservar refresh_token si no viene en la respuesta
+                    if (empty($newToken['refresh_token'])) {
+                        $newToken['refresh_token'] = $token['refresh_token'];
+                    }
+                    file_put_contents($oauthTokenPath, json_encode($newToken));
+                    $this->client->setAccessToken($newToken);
+                } else {
+                    throw new Exception('OAuth token expirado. Ejecuta: php generate_oauth_token.php para regenerarlo.');
+                }
+            }
+
+        // ── MODO B: Service Account (requiere Shared Drive) ────────────────────────────
+        } else {
+            $credentialsPath = $driveConfig['credentials_path']
+                ?? __DIR__ . '/../../app/config/inventarioutc-backend-2da967ce4dd3.json';
+
+            if (!file_exists($credentialsPath)) {
+                throw new Exception("Falta el archivo de credenciales: $credentialsPath");
+            }
+
+            $this->client->setAuthConfig($credentialsPath);
+            $this->client->addScope(Drive::DRIVE);
         }
-
-        $this->client->setAuthConfig($credentialsPath);
-
-        // DRIVE (no DRIVE_FILE) permite operar en Shared Drives sin cuota del SA
-        $this->client->addScope(Drive::DRIVE);
 
         $this->service = new Drive($this->client);
-
-        try {
-            $config = \Flight::get('config');
-            $this->folderId = $config['google_drive']['folder_id'] ?? '';
-        } catch (\Throwable $e) {
-            $this->folderId = '';
-        }
     }
 
     /**
