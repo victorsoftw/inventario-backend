@@ -111,11 +111,20 @@ $router->group('/api', function(Router $router) use ($app) {
     // - Secretaria: Su Bloque 2 (Registro del Día a Día). Etiqueta NFC, códigos QR.
     $router->group('/bienes', function() use ($router, $app) {
         $router->get('', [ new BienController($app), 'index' ]);
-        $router->post('', [ new BienController($app), 'store' ]); //crear bien
-        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); //actualizar bien
-        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); //cambiar estado de un bien
-        $router->get('/@id:[0-9]+/etiqueta', [ new BienController($app), 'etiqueta' ]); //generar codigo de barras
+        $router->post('', [ new BienController($app), 'store' ]); // crear bien
+        $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); // actualizar bien
+        $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); // cambiar estado
+
+        // --- ETIQUETAS (PDF 59×29mm para impresora de etiquetas) ---
+        // Barras (CODE-128): devuelve PDF listo para imprimir
+        $router->get('/@id:[0-9]+/etiqueta',        [ new BienController($app), 'etiqueta' ]);       // alias → barras
+        $router->get('/@id:[0-9]+/etiqueta/barras', [ new BienController($app), 'etiqueta' ]);       // PDF código de barras
+        // QR: devuelve PDF con QR que codifica la URL del bien
+        $router->get('/@id:[0-9]+/etiqueta/qr',     [ new BienController($app), 'etiquetaQr' ]);     // PDF código QR
+        // NFC: devuelve JSON con los datos para programar el tag en el frontend
+        $router->get('/@id:[0-9]+/etiqueta/nfc',    [ new BienController($app), 'etiquetaNfc' ]);    // datos para tag NFC
     }, [ JwtMiddleware::class ]);
+
 
     // ========================================================================
     // MÓDULO 6: GESTIÓN DE PRÉSTAMOS

@@ -335,53 +335,119 @@ class BienController {
     }
 
     /**
-     * RF: Generar etiqueta imprimible PDF con el Código de Barras
+     * GET /bienes/{id}/etiqueta/barras
+     * Genera etiqueta imprimible 59x29mm con Código de Barras.
      */
     public function etiqueta($id) {
         $bien = Bien::with(['articulo', 'marca', 'modelo'])->find($id);
         if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
         try {
-            // Generar barcode localmente o en memoria (base64) para el PDF
-            $barcodeService = new BarcodeService();
             $generator = new \Picqer\Barcode\BarcodeGeneratorPNG();
-            $barcodeData = $generator->getBarcode($bien->num_inventario, $generator::TYPE_CODE_128, 2, 60);
-            $barcodeBase64 = 'data:image/png;base64,' . base64_encode($barcodeData);
+            $barcodeData = $generator->getBarcode($bien->num_inventario, $generator::TYPE_CODE_128, 2, 50);
+            $code_base64 = 'data:image/png;base64,' . base64_encode($barcodeData);
 
             $bienArr = [
                 'descripcion'    => $bien->descripcion,
                 'marca_nombre'   => $bien->marca->nombre ?? 'N/A',
                 'modelo_nombre'  => $bien->modelo->nombre ?? 'N/A',
                 'num_serie'      => $bien->num_serie ?? 'S/N',
-                'num_inventario' => $bien->num_inventario
+                'num_inventario' => $bien->num_inventario,
             ];
 
             ob_start();
-            $bienData = $bienArr;
-            $barcode_base64 = $barcodeBase64;
-            // The view variables
-            $bien = $bienData; // Overwrite $bien for view extraction
+            $bien = $bienArr;
+            $modo = 'barras'; // para el template
             include __DIR__ . '/../views/pdf_etiqueta.php';
             $html = ob_get_clean();
 
             $pdfService = new \app\services\PdfService();
-            // Etiqueta de 80x40 mm aprox (en puntos: 80mm ~ 226pt, 40mm ~ 113pt)
-            $pdfPath = $pdfService->generateFromHtml($html, 'etiqueta_' . $id, [0, 0, 226, 113], 'landscape');
+            // 59mm x 29mm en puntos: 59*2.8346=167pt, 29*2.8346=82pt
+            $pdfPath = $pdfService->generateFromHtml($html, 'etiqueta_barras_' . $id, [0, 0, 167, 82], 'landscape');
 
-            if (file_exists($pdfPath)) {
-                $this->app->response()
-                    ->header('Content-Type', 'application/pdf')
-                    ->header('Content-Disposition', 'inline; filename="etiqueta_' . $id . '.pdf"')
-                    ->write(file_get_contents($pdfPath))
-                    ->send();
-                // Clean up temp file
-                unlink($pdfPath);
-                return;
-            } else {
-                return $this->app->json(['error' => 'No se pudo generar el PDF'], 500);
-            }
+            return $this->_sendPdf($pdfPath, 'etiqueta_barras_' . $id . '.pdf');
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al generar etiqueta: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al generar etiqueta de barras: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * GET /bienes/{id}/etiqueta/qr
+     * Genera etiqueta imprimible 59x29mm con Código QR.
+     */
+    public function etiquetaQr($id) {
+        $bien = Bien::with(['articulo', 'marca', 'modelo'])->find($id);
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
+
+        try {
+            $config  = $this->app->get('config');
+            $baseUrl = rtrim($config['app']['url'] ?? 'http://localhost', '/');
+            $urlBien = $baseUrl . '/bienes/' . $bien->num_inventario;
+
+            $qrService  = new QrService();
+            $code_base64 = $qrService->generateQrBase64($urlBien);
+
+            $bienArr = [
+                'descripcion'    => $bien->descripcion,
+                'marca_nombre'   => $bien->marca->nombre ?? 'N/A',
+                'modelo_nombre'  => $bien->modelo->nombre ?? 'N/A',
+                'num_serie'      => $bien->num_serie ?? 'S/N',
+                'num_inventario' => $bien->num_inventario,
+            ];
+
+            ob_start();
+            $bien = $bienArr;
+            $modo = 'qr'; // cambia la altura del QR en el template
+            include __DIR__ . '/../views/pdf_etiqueta.php';
+            $html = ob_get_clean();
+
+            $pdfService = new \app\services\PdfService();
+            $pdfPath = $pdfService->generateFromHtml($html, 'etiqueta_qr_' . $id, [0, 0, 167, 82], 'landscape');
+
+            return $this->_sendPdf($pdfPath, 'etiqueta_qr_' . $id . '.pdf');
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al generar etiqueta QR: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * GET /bienes/{id}/etiqueta/nfc
+     * Retorna los datos necesarios para programar una etiqueta NFC.
+     * La escritura real se hace en el frontend con la librería NFC del dispositivo.
+     */
+    public function etiquetaNfc($id) {
+        $bien = Bien::with(['articulo', 'responsable'])->find($id);
+        if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
+
+        $config  = $this->app->get('config');
+        $baseUrl = rtrim($config['app']['url'] ?? 'http://localhost', '/');
+
+        return $this->app->json([
+            'num_inventario' => $bien->num_inventario,
+            'num_resguardo'  => $bien->num_resguardo,
+            'descripcion'    => $bien->descripcion,
+            'nfc_uid_actual' => $bien->nfc_uid, // null si aún no tiene etiqueta NFC
+            // URL que se grabará en el tag NFC (NDEF Text Record)
+            'nfc_url'        => $baseUrl . '/bienes/' . $bien->num_inventario,
+            // Instrucción para el frontend:
+            // 1. Acercar etiqueta NFC al lector
+            // 2. Escribir nfc_url como NDEF URI Record
+            // 3. Leer el UID del tag y enviarlo a PUT /bienes/{id} con { nfc_uid: "<uid>" }
+            'instruccion'    => 'Graba la nfc_url en el tag NDEF y guarda el UID con PUT /bienes/' . $id,
+        ], 200);
+    }
+
+    /** Helper: envía un PDF como response y limpia el archivo temporal */
+    private function _sendPdf(string $pdfPath, string $filename): void {
+        if (file_exists($pdfPath)) {
+            $this->app->response()
+                ->header('Content-Type', 'application/pdf')
+                ->header('Content-Disposition', 'inline; filename="' . $filename . '"')
+                ->write(file_get_contents($pdfPath))
+                ->send();
+            unlink($pdfPath);
+        } else {
+            $this->app->json(['error' => 'No se pudo generar el PDF'], 500);
         }
     }
 }

@@ -2,61 +2,71 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Etiqueta de Código de Barras</title>
+    <title>Etiqueta UTC</title>
     <style>
         @page {
-            margin: 5mm;
+            margin: 0;
+            size: 59mm 29mm;
         }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 0;
-            font-size: 10px;
+            width: 59mm;
+            height: 29mm;
+            overflow: hidden;
         }
         .etiqueta {
-            width: 80mm;
-            height: 40mm;
-            border: 1px solid #000;
-            padding: 5mm;
-            box-sizing: border-box;
-            text-align: center;
+            width: 59mm;
+            height: 29mm;
+            padding: 1.5mm 2mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
         .header {
+            font-size: 5.5pt;
             font-weight: bold;
-            font-size: 12px;
-            margin-bottom: 2mm;
+            text-align: center;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
         }
-        .info {
-            font-size: 9px;
-            margin-bottom: 2mm;
-            text-align: left;
+        .desc {
+            font-size: 5pt;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-align: center;
         }
-        .barcode-container {
-            margin-top: 2px;
+        .code-wrap {
+            text-align: center;
         }
-        .barcode {
+        .code-img {
             max-width: 100%;
             height: auto;
-            max-height: 15mm;
+            max-height: <?= ($modo ?? 'barras') === 'qr' ? '14mm' : '10mm' ?>;
+            display: block;
+            margin: 0 auto;
         }
-        .barcode-text {
-            font-size: 9px;
-            letter-spacing: 2px;
-            margin-top: 1px;
+        .code-text {
+            font-size: 5pt;
+            letter-spacing: 1px;
+            margin-top: 0.5mm;
+            text-align: center;
+            font-family: 'Courier New', monospace;
         }
     </style>
 </head>
 <body>
     <div class="etiqueta">
         <div class="header">UNIVERSIDAD TECNOLÓGICA DE LA COSTA</div>
-        <div class="info">
-            <strong>Desc:</strong> <?= htmlspecialchars($bien['descripcion']) ?><br>
-            <strong>Marca/Mod:</strong> <?= htmlspecialchars($bien['marca_nombre']) ?> - <?= htmlspecialchars($bien['modelo_nombre']) ?><br>
-            <strong>Serie:</strong> <?= htmlspecialchars($bien['num_serie']) ?>
+        <div class="desc"><?= htmlspecialchars(mb_strimwidth($bien['descripcion'], 0, 55, '…')) ?></div>
+        <div class="desc" style="font-size:4.5pt; color:#333;">
+            <?= htmlspecialchars($bien['marca_nombre']) ?> <?= htmlspecialchars($bien['modelo_nombre']) ?>
+            &nbsp;·&nbsp; S/N: <?= htmlspecialchars($bien['num_serie']) ?>
         </div>
-        <div class="barcode-container">
-            <img src="<?= $barcode_base64 ?>" class="barcode" alt="Codigo de Barras">
-            <div class="barcode-text"><?= htmlspecialchars($bien['num_inventario']) ?></div>
+        <div class="code-wrap">
+            <img src="<?= $code_base64 ?>" class="code-img" alt="Codigo">
+            <div class="code-text"><?= htmlspecialchars($bien['num_inventario']) ?></div>
         </div>
     </div>
 </body>
