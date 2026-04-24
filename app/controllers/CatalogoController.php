@@ -6,6 +6,7 @@ use flight\Engine;
 use app\models\Serie;
 use app\models\Familia;
 use app\models\Articulo;
+use app\models\TipoBien;
 use Exception;
 
 class CatalogoController {
@@ -246,6 +247,71 @@ class CatalogoController {
             return $this->app->json(['message' => 'Artículo desactivado'], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'No es posible desactivar el artículo: ' . $e->getMessage()], 409);
+        }
+    }
+
+    // ==========================================
+    // TIPOS DE BIEN  (tabla: tipos_bien)
+    // Usado en el formulario de registro de bienes como selector.
+    // Ejemplos: 'electronico', 'fisico', 'vehiculo', 'inmueble'
+    // ==========================================
+    public function getTiposBien() {
+        $request = $this->app->request();
+        $query = TipoBien::query();
+        if (isset($request->query['activo'])) {
+            $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
+        }
+        return $this->app->json(['data' => $query->get()], 200);
+    }
+
+    public function storeTipoBien() {
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+
+        if (empty($data['nombre'])) {
+            return $this->app->json(['error' => 'El nombre es obligatorio'], 400);
+        }
+
+        try {
+            $tipo = TipoBien::create([
+                'nombre'      => strtolower(trim($data['nombre'])),
+                'descripcion' => $data['descripcion'] ?? null,
+                'activo'      => $data['activo'] ?? true,
+            ]);
+            return $this->app->json(['message' => 'Tipo de bien creado', 'data' => $tipo], 201);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al crear tipo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function updateTipoBien($id) {
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+
+        $tipo = TipoBien::find($id);
+        if (!$tipo) return $this->app->json(['error' => 'Tipo de bien no encontrado'], 404);
+
+        try {
+            if (isset($data['nombre']))      $tipo->nombre      = strtolower(trim($data['nombre']));
+            if (isset($data['descripcion'])) $tipo->descripcion = $data['descripcion'];
+            if (isset($data['activo']))      $tipo->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+            $tipo->save();
+            return $this->app->json(['message' => 'Tipo de bien actualizado', 'data' => $tipo], 200);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al actualizar tipo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function destroyTipoBien($id) {
+        $tipo = TipoBien::find($id);
+        if (!$tipo) return $this->app->json(['error' => 'Tipo de bien no encontrado'], 404);
+
+        try {
+            $tipo->activo = false;
+            $tipo->save();
+            return $this->app->json(['message' => 'Tipo de bien desactivado'], 200);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al desactivar tipo: ' . $e->getMessage()], 500);
         }
     }
 }

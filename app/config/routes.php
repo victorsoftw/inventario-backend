@@ -82,6 +82,13 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/modelos', [ new MarcaModeloController($app), 'storeModelo' ]);
         $router->put('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'updateModelo' ]);
         $router->delete('/modelos/@id:[0-9]+', [ new MarcaModeloController($app), 'destroyModelo' ]);
+
+        // Tipos de Bien — selector en el formulario de registro de bienes
+        // Valores base: 'electronico', 'fisico', 'vehiculo', 'inmueble'
+        $router->get('/tipos-bien', [ new CatalogoController($app), 'getTiposBien' ]);
+        $router->post('/tipos-bien', [ new CatalogoController($app), 'storeTipoBien' ]);
+        $router->put('/tipos-bien/@id:[0-9]+', [ new CatalogoController($app), 'updateTipoBien' ]);
+        $router->delete('/tipos-bien/@id:[0-9]+', [ new CatalogoController($app), 'destroyTipoBien' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]); 
 
     // MÓDULO 4: ESTRUCTURA FÍSICA
