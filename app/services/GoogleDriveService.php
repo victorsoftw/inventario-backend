@@ -15,11 +15,18 @@ class GoogleDriveService {
     public function __construct() {
         $this->client = new Client();
 
-        // Ruta del archivo de credenciales de Service Account
-        $credentialsPath = __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+        // Leer path de credenciales desde config central
+        // El JSON está en app/config/inventarioutc-backend-2da967ce4dd3.json
+        try {
+            $config = \Flight::get('config');
+            $credentialsPath = $config['google_drive']['credentials_path']
+                ?? __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+        } catch (\Throwable $e) {
+            $credentialsPath = __DIR__ . '/../../inventarioutc-backend-2da967ce4dd3.json';
+        }
 
         if (!file_exists($credentialsPath)) {
-            throw new Exception("Falta el archivo de credenciales: inventarioutc-backend-2da967ce4dd3.json en la raíz del proyecto");
+            throw new Exception("Falta el archivo de credenciales de Google Drive en: $credentialsPath");
         }
 
         $this->client->setAuthConfig($credentialsPath);

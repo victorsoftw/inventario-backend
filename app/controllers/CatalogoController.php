@@ -7,6 +7,7 @@ use app\models\Serie;
 use app\models\Familia;
 use app\models\Articulo;
 use app\models\TipoBien;
+use app\services\GoogleDriveService;
 use Exception;
 
 class CatalogoController {
@@ -312,6 +313,65 @@ class CatalogoController {
             return $this->app->json(['message' => 'Tipo de bien desactivado'], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al desactivar tipo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    // ==========================================
+    // IMAGEN DE ARTÍCULO  (tabla: catalogo_articulos.imagen_ruta)
+    // POST /catalogos/articulos/{id}/imagen
+    // Recibe: multipart/form-data con campo "imagen" (JPEG/PNG/WEBP, máx 5MB)
+    // Sube a Google Drive y guarda la URL en imagen_ruta
+    // ==========================================
+    public function uploadImagenArticulo($id) {
+        $articulo = Articulo::find($id);
+        if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
+
+        if (empty($_FILES['imagen'])) {
+            return $this->app->json(['error' => 'Se requiere el campo "imagen" como archivo (multipart/form-data)'], 400);
+        }
+
+        $file = $_FILES['imagen'];
+
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            return $this->app->json(['error' => 'Error al recibir el archivo: código ' . $file['error']], 400);
+        }
+
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        $finfo    = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($file['tmp_name']);
+        if (!in_array($mimeType, $allowedMimes)) {
+            return $this->app->json(['error' => 'Formato no permitido. Solo JPEG, PNG o WEBP.'], 400);
+        }
+
+        if ($file['size'] > 5 * 1024 * 1024) {
+            return $this->app->json(['error' => 'La imagen no puede superar los 5 MB.'], 400);
+        }
+
+        try {
+            $extension = match ($mimeType) {
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+                default      => 'jpg',
+            };
+
+            $driveFilename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '.' . $extension;
+
+            $driveService = new GoogleDriveService();
+            $driveUrl     = $driveService->uploadFile($file['tmp_name'], $driveFilename, $mimeType);
+
+            $articulo->imagen_ruta = $driveUrl;
+            $articulo->save();
+
+            return $this->app->json([
+                'message'    => 'Imagen del artículo subida correctamente',
+                'imagen_url' => $driveUrl,
+                'articulo_id'=> $articulo->id,
+                'codigo'     => $articulo->codigo,
+            ], 200);
+
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al subir imagen: ' . $e->getMessage()], 500);
         }
     }
 }

@@ -72,6 +72,9 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/articulos', [ new CatalogoController($app), 'storeArticulo' ]);
         $router->put('/articulos/@id:[0-9]+', [ new CatalogoController($app), 'updateArticulo' ]);
         $router->delete('/articulos/@id:[0-9]+', [ new CatalogoController($app), 'destroyArticulo' ]);
+        // Subir imagen del artículo → Drive → guarda URL en catalogo_articulos.imagen_ruta
+        // multipart/form-data con campo "imagen" (JPEG/PNG/WEBP, máx 5MB)
+        $router->post('/articulos/@id:[0-9]+/imagen', [ new CatalogoController($app), 'uploadImagenArticulo' ]);
 
         $router->get('/marcas', [ new MarcaModeloController($app), 'getMarcas' ]);
         $router->post('/marcas', [ new MarcaModeloController($app), 'storeMarca' ]);
@@ -164,10 +167,10 @@ $router->group('/api', function(Router $router) use ($app) {
     // MÓDULO 8: REPORTES Y PDFs
     // - Secretaria / Admin: Impresiones de todo tipo y concentrado final de reportes de resguardo.
     $router->group('/reportes', function() use ($router, $app) {
-        $router->get('/resguardo/@id:[0-9]+', [ new ReporteController($app), 'resguardoIndividual' ]);
-        $router->post('/movimientos', [ new ReporteController($app), 'movimientosInternos' ]);
-        $router->get('/inventario', [ new ReporteController($app), 'inventarioPorUbicacion' ]);
-        $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]);
+        $router->get('/resguardo/@id:[0-9]+', [ new ReporteController($app), 'resguardoIndividual' ]); //generar pdf de resguardos
+        $router->post('/movimientos', [ new ReporteController($app), 'movimientosInternos' ]); //generar pdf de movimientos internos
+        $router->get('/inventario', [ new ReporteController($app), 'inventarioPorUbicacion' ]); //generar pdf de inventario
+        $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]); //generar pdf de prestamo
     }, [ JwtMiddleware::class ]);
 
     // MÓDULO 9: NOTIFICACIONES
