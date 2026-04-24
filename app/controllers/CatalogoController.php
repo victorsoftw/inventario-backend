@@ -325,52 +325,107 @@ class CatalogoController {
         $articulo = Articulo::find($id);
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
-        if (empty($_FILES['imagen'])) {
-            return $this->app->json(['error' => 'Se requiere el campo "imagen" como archivo (multipart/form-data)'], 400);
+        // ── MODO A: multipart/form-data con campo "imagen" ──────────────────
+        if (!empty($_FILES['imagen'])) {
+            $file = $_FILES['imagen'];
+
+            if ($file['error'] !== UPLOAD_ERR_OK) {
+                $errores = [
+                    UPLOAD_ERR_INI_SIZE   => 'El archivo supera upload_max_filesize en php.ini',
+                    UPLOAD_ERR_FORM_SIZE  => 'El archivo supera MAX_FILE_SIZE del formulario',
+                    UPLOAD_ERR_PARTIAL    => 'El archivo se subió parcialmente',
+                    UPLOAD_ERR_NO_FILE    => 'No se subió ningún archivo',
+                    UPLOAD_ERR_NO_TMP_DIR => 'Falta carpeta temporal en el servidor',
+                    UPLOAD_ERR_CANT_WRITE => 'Error al escribir en disco',
+                ];
+                return $this->app->json([
+                    'error' => $errores[$file['error']] ?? 'Error de subida código: ' . $file['error']
+                ], 400);
+            }
+
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+            $finfo    = new \finfo(FILEINFO_MIME_TYPE);
+            $mimeType = $finfo->file($file['tmp_name']);
+            if (!in_array($mimeType, $allowedMimes)) {
+                return $this->app->json(['error' => 'Formato no permitido. Solo JPEG, PNG o WEBP. Recibido: ' . $mimeType], 400);
+            }
+            if ($file['size'] > 5 * 1024 * 1024) {
+                return $this->app->json(['error' => 'La imagen no puede superar los 5 MB.'], 400);
+            }
+
+            return $this->_subirArchivoArticulo($articulo, $file['tmp_name'], $mimeType, false);
         }
 
-        $file = $_FILES['imagen'];
+        // ── MODO B: JSON con imagen en base64 ────────────────────────────────
+        // Angular puede enviar: { "imagen_base64": "data:image/jpeg;base64,/9j/..." }
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true);
 
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            return $this->app->json(['error' => 'Error al recibir el archivo: código ' . $file['error']], 400);
+        if (!empty($data['imagen_base64'])) {
+            $b64 = $data['imagen_base64'];
+
+            // Extraer mimeType y datos del data URI
+            if (preg_match('/^data:(image\/\w+);base64,(.+)$/', $b64, $matches)) {
+                $mimeType  = $matches[1];
+                $imageData = base64_decode($matches[2]);
+            } else {
+                // Sin prefijo data URI — asumir JPEG
+                $mimeType  = 'image/jpeg';
+                $imageData = base64_decode($b64);
+            }
+
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!in_array($mimeType, $allowedMimes)) {
+                return $this->app->json(['error' => 'Formato no permitido. Solo JPEG, PNG o WEBP.'], 400);
+            }
+            if (strlen($imageData) > 5 * 1024 * 1024) {
+                return $this->app->json(['error' => 'La imagen no puede superar los 5 MB.'], 400);
+            }
+
+            // Guardar en /tmp temporalmente
+            $ext     = explode('/', $mimeType)[1];
+            $tmpPath = sys_get_temp_dir() . '/art_' . $id . '_' . time() . '.' . $ext;
+            file_put_contents($tmpPath, $imageData);
+
+            return $this->_subirArchivoArticulo($articulo, $tmpPath, $mimeType, true);
         }
 
-        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
-        $finfo    = new \finfo(FILEINFO_MIME_TYPE);
-        $mimeType = $finfo->file($file['tmp_name']);
-        if (!in_array($mimeType, $allowedMimes)) {
-            return $this->app->json(['error' => 'Formato no permitido. Solo JPEG, PNG o WEBP.'], 400);
-        }
+        // ── Ningún modo funcionó ─────────────────────────────────────────────
+        return $this->app->json([
+            'error'  => 'No se recibió imagen. Usa multipart/form-data con campo "imagen" O JSON con "imagen_base64".',
+            'debug'  => [
+                '_FILES_keys'       => array_keys($_FILES),
+                'content_type'      => $_SERVER['CONTENT_TYPE'] ?? 'no definido',
+                'body_json_keys'    => !empty($data) ? array_keys($data) : [],
+            ],
+        ], 400);
+    }
 
-        if ($file['size'] > 5 * 1024 * 1024) {
-            return $this->app->json(['error' => 'La imagen no puede superar los 5 MB.'], 400);
-        }
-
+    /** Helper compartido: sube el archivo a Drive y guarda la URL */
+    private function _subirArchivoArticulo(Articulo $articulo, string $filePath, string $mimeType, bool $deleteTmp): mixed {
         try {
-            $extension = match ($mimeType) {
-                'image/jpeg' => 'jpg',
-                'image/png'  => 'png',
-                'image/webp' => 'webp',
-                default      => 'jpg',
+            $ext           = match ($mimeType) {
+                'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', default => 'jpg',
             };
-
-            $driveFilename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '.' . $extension;
+            $driveFilename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '.' . $ext;
 
             $driveService = new GoogleDriveService();
-            $driveUrl     = $driveService->uploadFile($file['tmp_name'], $driveFilename, $mimeType);
+            $driveUrl     = $driveService->uploadFile($filePath, $driveFilename, $mimeType);
+
+            if ($deleteTmp && file_exists($filePath)) unlink($filePath);
 
             $articulo->imagen_ruta = $driveUrl;
             $articulo->save();
 
             return $this->app->json([
-                'message'    => 'Imagen del artículo subida correctamente',
-                'imagen_url' => $driveUrl,
-                'articulo_id'=> $articulo->id,
-                'codigo'     => $articulo->codigo,
+                'message'     => 'Imagen del artículo subida correctamente',
+                'imagen_url'  => $driveUrl,
+                'articulo_id' => $articulo->id,
+                'codigo'      => $articulo->codigo,
             ], 200);
-
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al subir imagen: ' . $e->getMessage()], 500);
+            if ($deleteTmp && file_exists($filePath)) unlink($filePath);
+            return $this->app->json(['error' => 'Error al subir imagen a Drive: ' . $e->getMessage()], 500);
         }
     }
 }
