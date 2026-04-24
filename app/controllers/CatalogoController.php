@@ -31,15 +31,18 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        // v4.0: campo es 'descripcion', no 'nombre'
-        if (empty($data['codigo']) || empty($data['descripcion'])) {
-            return $this->app->json(['error' => 'El código y la descripción son obligatorios'], 400);
+        // La BD requiere: codigo (NOT NULL) + nombre (NOT NULL). descripcion es opcional.
+        // Acepta 'nombre' o 'descripcion' como texto principal para compatibilidad con el frontend.
+        $nombre = $data['nombre'] ?? $data['descripcion'] ?? null;
+        if (empty($data['codigo']) || empty($nombre)) {
+            return $this->app->json(['error' => 'El código y el nombre son obligatorios'], 400);
         }
 
         try {
             $serie = Serie::create([
                 'codigo'      => $data['codigo'],
-                'descripcion' => $data['descripcion'],
+                'nombre'      => $nombre,
+                'descripcion' => $data['descripcion'] ?? null,
                 'activo'      => $data['activo'] ?? true,
             ]);
             return $this->app->json(['message' => 'Serie creada', 'data' => $serie], 201);
@@ -57,7 +60,12 @@ class CatalogoController {
 
         try {
             if (isset($data['codigo']))      $serie->codigo      = $data['codigo'];
-            if (isset($data['descripcion'])) $serie->descripcion = $data['descripcion'];
+            // Acepta 'nombre' o 'descripcion' para compatibilidad con el frontend
+            if (isset($data['nombre']))      $serie->nombre      = $data['nombre'];
+            if (isset($data['descripcion'])) {
+                $serie->nombre      = $data['descripcion']; // descripcion mapea a nombre en la BD
+                $serie->descripcion = $data['descripcion'];
+            }
             if (isset($data['activo']))      $serie->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $serie->save();
             return $this->app->json(['message' => 'Serie actualizada', 'data' => $serie], 200);
@@ -98,17 +106,19 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        // v4.0: campo es 'descripcion', no 'nombre'
-        if (empty($data['serie_id']) || empty($data['codigo']) || empty($data['descripcion'])) {
-            return $this->app->json(['error' => 'El serie_id, código y descripción son obligatorios'], 400);
+        // La BD requiere: serie_id, codigo, nombre (NOT NULL). No existe columna 'descripcion'.
+        // Acepta 'nombre' o 'descripcion' del frontend para compatibilidad.
+        $nombre = $data['nombre'] ?? $data['descripcion'] ?? null;
+        if (empty($data['serie_id']) || empty($data['codigo']) || empty($nombre)) {
+            return $this->app->json(['error' => 'El serie_id, código y nombre son obligatorios'], 400);
         }
 
         try {
             $familia = Familia::create([
-                'serie_id'    => $data['serie_id'],
-                'codigo'      => $data['codigo'],
-                'descripcion' => $data['descripcion'],
-                'activo'      => $data['activo'] ?? true,
+                'serie_id' => $data['serie_id'],
+                'codigo'   => $data['codigo'],
+                'nombre'   => $nombre,
+                'activo'   => $data['activo'] ?? true,
             ]);
             $familia->load('serie');
             return $this->app->json(['message' => 'Familia creada', 'data' => $familia], 201);
@@ -125,10 +135,12 @@ class CatalogoController {
         if (!$familia) return $this->app->json(['error' => 'Familia no encontrada'], 404);
 
         try {
-            if (isset($data['serie_id']))    $familia->serie_id    = $data['serie_id'];
-            if (isset($data['codigo']))      $familia->codigo      = $data['codigo'];
-            if (isset($data['descripcion'])) $familia->descripcion = $data['descripcion'];
-            if (isset($data['activo']))      $familia->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+            if (isset($data['serie_id'])) $familia->serie_id = $data['serie_id'];
+            if (isset($data['codigo']))   $familia->codigo   = $data['codigo'];
+            // Acepta 'nombre' o 'descripcion'
+            if (isset($data['nombre']))      $familia->nombre = $data['nombre'];
+            if (isset($data['descripcion'])) $familia->nombre = $data['descripcion'];
+            if (isset($data['activo']))      $familia->activo = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $familia->save();
             $familia->load('serie');
             return $this->app->json(['message' => 'Familia actualizada', 'data' => $familia], 200);
@@ -169,22 +181,28 @@ class CatalogoController {
         $request = $this->app->request();
         $data = json_decode($request->getBody(), true) ?? $request->data->getData();
 
-        // v4.0: campo es 'descripcion', no 'nombre'
-        $required = ['familia_id', 'codigo', 'descripcion'];
+        // La BD requiere: familia_id, codigo, nombre (NOT NULL). No existe columna 'descripcion'.
+        // Acepta 'nombre' o 'descripcion' del frontend para compatibilidad.
+        $nombre = $data['nombre'] ?? $data['descripcion'] ?? null;
+        $required = ['familia_id', 'codigo'];
         foreach ($required as $field) {
             if (empty($data[$field])) {
                 return $this->app->json(['error' => "El campo $field es obligatorio"], 400);
             }
+        }
+        if (empty($nombre)) {
+            return $this->app->json(['error' => 'El nombre/descripción del artículo es obligatorio'], 400);
         }
 
         try {
             $articulo = Articulo::create([
                 'familia_id'  => $data['familia_id'],
                 'codigo'      => $data['codigo'],
-                'descripcion' => $data['descripcion'],
-                'precio'      => $data['precio']      ?? null,
-                'num_factura' => $data['num_factura'] ?? null,
-                'activo'      => $data['activo']      ?? true,
+                'nombre'      => $nombre,
+                'tipo_bien_id'=> $data['tipo_bien_id'] ?? null,
+                'precio'      => $data['precio']       ?? null,
+                'num_factura' => $data['num_factura']  ?? null,
+                'activo'      => $data['activo']       ?? true,
             ]);
             $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo creado', 'data' => $articulo], 201);
@@ -201,12 +219,15 @@ class CatalogoController {
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
         try {
-            if (isset($data['familia_id']))  $articulo->familia_id  = $data['familia_id'];
-            if (isset($data['codigo']))      $articulo->codigo      = $data['codigo'];
-            if (isset($data['descripcion'])) $articulo->descripcion = $data['descripcion'];
-            if (isset($data['precio']))      $articulo->precio      = $data['precio'];
-            if (isset($data['num_factura'])) $articulo->num_factura = $data['num_factura'];
-            if (isset($data['activo']))      $articulo->activo      = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+            if (isset($data['familia_id']))  $articulo->familia_id   = $data['familia_id'];
+            if (isset($data['codigo']))      $articulo->codigo       = $data['codigo'];
+            // Acepta 'nombre' o 'descripcion'
+            if (isset($data['nombre']))      $articulo->nombre       = $data['nombre'];
+            if (isset($data['descripcion'])) $articulo->nombre       = $data['descripcion'];
+            if (isset($data['tipo_bien_id'])) $articulo->tipo_bien_id = $data['tipo_bien_id'];
+            if (isset($data['precio']))      $articulo->precio       = $data['precio'];
+            if (isset($data['num_factura'])) $articulo->num_factura  = $data['num_factura'];
+            if (isset($data['activo']))      $articulo->activo       = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
             $articulo->save();
             $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo actualizado', 'data' => $articulo], 200);
