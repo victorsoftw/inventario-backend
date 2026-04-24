@@ -7,7 +7,7 @@ use app\models\Serie;
 use app\models\Familia;
 use app\models\Articulo;
 use app\models\TipoBien;
-use app\services\GoogleDriveService;
+use app\services\ImagenService;
 use Exception;
 
 class CatalogoController {
@@ -401,31 +401,31 @@ class CatalogoController {
         ], 400);
     }
 
-    /** Helper compartido: sube el archivo a Drive y guarda la URL */
+    /** Helper compartido: sube el archivo a Drive/local y guarda la URL */
     private function _subirArchivoArticulo(Articulo $articulo, string $filePath, string $mimeType, bool $deleteTmp): mixed {
         try {
             $ext           = match ($mimeType) {
                 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', default => 'jpg',
             };
-            $driveFilename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '.' . $ext;
+            $filename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '_' . time() . '.' . $ext;
 
-            $driveService = new GoogleDriveService();
-            $driveUrl     = $driveService->uploadFile($filePath, $driveFilename, $mimeType);
+            $imagenService = new ImagenService();
+            $url           = $imagenService->subir($filePath, $filename, $mimeType, 'articulos');
 
             if ($deleteTmp && file_exists($filePath)) unlink($filePath);
 
-            $articulo->imagen_ruta = $driveUrl;
+            $articulo->imagen_ruta = $url;
             $articulo->save();
 
             return $this->app->json([
                 'message'     => 'Imagen del artículo subida correctamente',
-                'imagen_url'  => $driveUrl,
+                'imagen_url'  => $url,
                 'articulo_id' => $articulo->id,
                 'codigo'      => $articulo->codigo,
             ], 200);
         } catch (Exception $e) {
             if ($deleteTmp && file_exists($filePath)) unlink($filePath);
-            return $this->app->json(['error' => 'Error al subir imagen a Drive: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al subir imagen: ' . $e->getMessage()], 500);
         }
     }
 }

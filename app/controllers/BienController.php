@@ -7,7 +7,7 @@ use app\models\Bien;
 use app\models\Articulo;
 use app\services\QrService;
 use app\services\BarcodeService;
-use app\services\GoogleDriveService;
+use app\services\ImagenService;
 use Exception;
 
 class BienController {
@@ -213,16 +213,16 @@ class BienController {
                 $qrPath    = $qrService->generateQr($urlBien, $inventarioData['num_inventario']);
                 $barcodePath = $barcodeService->generateBarcode($inventarioData['num_inventario']);
 
-                // RF-026: Subir QR y Barcode a Google Drive
+                // RF-026: Guardar QR y Barcode via ImagenService (local o Drive según config)
                 try {
-                    $driveService = new GoogleDriveService();
-                    $qrUrl        = $driveService->uploadFile($qrPath, 'QR_' . $inventarioData['num_inventario'] . '.png', 'image/png');
-                    if (file_exists($qrPath)) unlink($qrPath);
-                    $barcodeUrl   = $driveService->uploadFile($barcodePath, 'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png');
+                    $imagenService = new ImagenService();
+                    $qrUrl         = $imagenService->subir($qrPath,      'QR_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'qr');
+                    $barcodeUrl    = $imagenService->subir($barcodePath,  'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'barcodes');
+                    if (file_exists($qrPath))      unlink($qrPath);
                     if (file_exists($barcodePath)) unlink($barcodePath);
                 } catch (Exception $de) {
-                    $advertenciaDrive = 'Imágenes generadas pero no subidas a Drive: ' . $de->getMessage();
-                    if (file_exists($qrPath)) unlink($qrPath);
+                    $advertenciaDrive = 'Imágenes generadas pero no guardadas: ' . $de->getMessage();
+                    if (file_exists($qrPath))      unlink($qrPath);
                     if (file_exists($barcodePath)) unlink($barcodePath);
                 }
             } catch (Exception $qe) {
@@ -493,24 +493,23 @@ class BienController {
                 default      => 'jpg',
             };
 
-            $driveFilename = 'BIEN_' . $bien->num_inventario . '_IMG.' . $extension;
-
-            $driveService  = new GoogleDriveService();
-            $driveUrl      = $driveService->uploadFile($file['tmp_name'], $driveFilename, $mimeType);
+            $filename      = 'BIEN_' . $bien->num_inventario . '_IMG_' . time() . '.' . $extension;
+            $imagenService = new ImagenService();
+            $url           = $imagenService->subir($file['tmp_name'], $filename, $mimeType, 'bienes');
 
             // Guardar URL en BD
-            $bien->imagen_ruta = $driveUrl;
+            $bien->imagen_ruta = $url;
             $bien->save();
 
             return $this->app->json([
-                'message'     => 'Imagen subida correctamente',
-                'imagen_url'  => $driveUrl,
-                'bien_id'     => $bien->id,
+                'message'        => 'Imagen subida correctamente',
+                'imagen_url'     => $url,
+                'bien_id'        => $bien->id,
                 'num_inventario' => $bien->num_inventario,
             ], 200);
 
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'Error al subir imagen a Drive: ' . $e->getMessage()], 500);
+            return $this->app->json(['error' => 'Error al subir imagen: ' . $e->getMessage()], 500);
         }
     }
 }

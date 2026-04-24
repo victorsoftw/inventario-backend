@@ -140,8 +140,6 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/@id:[0-9]+/imagen',         [ new BienController($app), 'uploadImagen' ]);   // subir foto del bien
     }, [ JwtMiddleware::class ]);
 
-
-
     // ========================================================================
     // MÓDULO 6: GESTIÓN DE PRÉSTAMOS
     // ========================================================================
