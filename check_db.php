@@ -1,14 +1,12 @@
 <?php
 require 'vendor/autoload.php';
 
-spl_autoload_register(function($class) {
-    $file = __DIR__ . '/' . str_replace('\\', '/', $class) . '.php';
-    if (file_exists($file)) require_once $file;
-});
-
-// No redeclarar Flight - usar directamente Google Client
 $credPath = __DIR__ . '/app/config/inventarioutc-backend-2da967ce4dd3.json';
 $folderId = '1MmzuPKtS-qX95TqWRgqU2vbsdhkkBgkP';
+
+$json = json_decode(file_get_contents($credPath), true);
+echo "Service Account: " . $json['client_email'] . "\n";
+echo "Folder ID: $folderId\n\n";
 
 try {
     $tmpImg = sys_get_temp_dir() . '/test_drive.png';
@@ -16,52 +14,45 @@ try {
     imagefill($img, 0, 0, imagecolorallocate($img, 0, 120, 200));
     imagepng($img, $tmpImg);
     imagedestroy($img);
-    echo "Imagen creada OK - " . filesize($tmpImg) . " bytes\n";
 
     $client = new \Google\Client();
     $client->setAuthConfig($credPath);
-    $client->addScope(\Google\Service\Drive::DRIVE_FILE);
+    // Scope DRIVE en lugar de DRIVE_FILE — permite Shared Drives
+    $client->addScope(\Google\Service\Drive::DRIVE);
     
     $service  = new \Google\Service\Drive($client);
-    $metadata = ['name' => 'TEST_check_' . time() . '.png'];
-    if ($folderId) $metadata['parents'] = [$folderId];
+    $metadata = new \Google\Service\Drive\DriveFile([
+        'name'    => 'TEST_shared_drive_' . time() . '.png',
+        'parents' => [$folderId],
+    ]);
     
-    $fileMetadata = new \Google\Service\Drive\DriveFile($metadata);
-    $content      = file_get_contents($tmpImg);
+    echo "Intentando subir con scope DRIVE y supportsAllDrives=true...\n";
     
-    echo "Intentando subir a Drive folder: $folderId\n";
-    
-    $file = $service->files->create($fileMetadata, [
-        'data'       => $content,
-        'mimeType'   => 'image/png',
-        'uploadType' => 'multipart',
-        'fields'     => 'id, webViewLink',
+    $file = $service->files->create($metadata, [
+        'data'              => file_get_contents($tmpImg),
+        'mimeType'          => 'image/png',
+        'uploadType'        => 'multipart',
+        'fields'            => 'id, webViewLink',
+        'supportsAllDrives' => true,  // ← clave para Shared Drives
     ]);
     
     echo "\n✅ SUBIDA EXITOSA!\n";
-    echo "File ID: " . $file->id . "\n";
+    echo "ID: " . $file->id . "\n";
     echo "URL: " . $file->webViewLink . "\n";
     
-    // Dar permiso público
-    try {
-        $perm = new \Google\Service\Drive\Permission(['type'=>'anyone','role'=>'reader']);
-        $service->permissions->create($file->id, $perm);
-        echo "Permiso público: OK\n";
-    } catch (\Exception $ep) {
-        echo "Permiso público: FALLÓ (" . $ep->getMessage() . ")\n";
-    }
     unlink($tmpImg);
     
 } catch (\Google\Service\Exception $e) {
-    echo "\n❌ GOOGLE API ERROR:\n";
     $errors = $e->getErrors();
-    if ($errors) {
-        foreach ($errors as $err) {
-            echo "  reason:  " . ($err['reason'] ?? '?') . "\n";
-            echo "  message: " . ($err['message'] ?? '?') . "\n";
-        }
-    }
-    echo "HTTP: " . $e->getCode() . "\n";
+    echo "\n❌ Google API Error:\n";
+    echo "  reason:  " . ($errors[0]['reason'] ?? '?') . "\n";
+    echo "  message: " . ($errors[0]['message'] ?? '?') . "\n";
+    echo "  HTTP:    " . $e->getCode() . "\n\n";
+    echo "SOLUCIÓN: La carpeta '$folderId' debe estar dentro de un Shared Drive.\n";
+    echo "  1. Ve a drive.google.com → Haz clic en '+ Nuevo' → 'Shared Drive'\n";
+    echo "  2. Abre el Shared Drive → Agrega miembro: " . ($json['client_email'] ?? '?') . " con rol 'Editor'\n";
+    echo "  3. Crea una carpeta dentro del Shared Drive\n";
+    echo "  4. Copia el ID de esa carpeta y pon en config.php → google_drive.folder_id\n";
 } catch (\Exception $e) {
-    echo "\n❌ " . get_class($e) . ":\n" . substr($e->getMessage(), 0, 600) . "\n";
+    echo "\n❌ " . get_class($e) . ": " . $e->getMessage() . "\n";
 }
