@@ -57,7 +57,6 @@ class GoogleDriveService {
             throw new Exception("El archivo local no existe: $filePath");
         }
 
-        // Metadatos: nombre + carpeta destino (si está configurada)
         $metadata = ['name' => $desiredFilename];
         if (!empty($this->folderId)) {
             $metadata['parents'] = [$this->folderId];
@@ -66,12 +65,30 @@ class GoogleDriveService {
         $fileMetadata = new DriveFile($metadata);
         $content      = file_get_contents($filePath);
 
-        $file = $this->service->files->create($fileMetadata, [
-            'data'       => $content,
-            'mimeType'   => $mimeType,
-            'uploadType' => 'multipart',
-            'fields'     => 'id, webViewLink, webContentLink',
-        ]);
+        try {
+            $file = $this->service->files->create($fileMetadata, [
+                'data'       => $content,
+                'mimeType'   => $mimeType,
+                'uploadType' => 'multipart',
+                'fields'     => 'id, webViewLink, webContentLink',
+            ]);
+        } catch (\Google\Service\Exception $e) {
+            // Parsear el error de la API de Google y lanzar un mensaje legible
+            $errors  = $e->getErrors();
+            $reason  = $errors[0]['reason']  ?? 'unknown';
+            $message = $errors[0]['message'] ?? $e->getMessage();
+
+            $hints = [
+                'accessNotConfigured'    => 'Habilita la Google Drive API en: https://console.developers.google.com/apis/api/drive.googleapis.com',
+                'insufficientPermissions'=> 'Comparte la carpeta Drive con el Service Account: ' . (json_decode(file_get_contents($this->client->getClassConfig('Google\Auth\Credentials\ServiceAccountCredentials', 'signing_key') ?? '{}'), true)['client_email'] ?? 'la cuenta de servicio'),
+                'notFound'               => 'La carpeta de Drive no existe o el Service Account no tiene acceso. Verifica el folder_id en config.',
+                'storageQuotaExceeded'   => 'Se agotó el espacio de Google Drive.',
+                'rateLimitExceeded'      => 'Límite de solicitudes excedido. Espera un momento.',
+            ];
+            $hint = $hints[$reason] ?? '';
+
+            throw new Exception("Drive API error [{$reason}]: {$message}" . ($hint ? " → {$hint}" : ''));
+        }
 
         // Dar permiso público "Cualquiera con el enlace puede ver"
         try {
@@ -81,11 +98,9 @@ class GoogleDriveService {
             ]);
             $this->service->permissions->create($file->id, $permission);
         } catch (Exception $e) {
-            // Pueden existir restricciones en el Workspace institucional
-            // El archivo igual se sube, solo sin acceso público
+            // Restricciones del Workspace institucional — el archivo sigue subido
         }
 
-        // webViewLink → link para abrir en el navegador
         return $file->webViewLink ?? $file->webContentLink ?? ('https://drive.google.com/file/d/' . $file->id . '/view');
     }
 }
