@@ -1,0 +1,9 @@
+{
+    "access_token": "ya29.a0Aa7MYir-nRhBIWkjcy8r-DkYqmEktkswH5XyIVljGhs1cKgy8G6I7O_3BC0CWYCvGH3mceoi2NAxctSSxPS9wXlO3wAf4VFvyVgJHP1M_pizOIY0Uf3qU2mIG6LWi3PBPIBM8Q5fhLOPsYerW6PtNXL504gY9IC3i5rYn0JXH62PTWhe8vpIymWLOPZNmlh6ytYQlaQaCgYKAe0SARISFQHGX2Mijd-bkK2Uex1bLXCJcIJ6Dw0206",
+    "expires_in": 3599,
+    "refresh_token": "1\/\/0fp_0ViTt67p3CgYIARAAGA8SNwF-L9IrMgAi5vK5AWccbciMJwPnOVWXjGcryEmmBAqTJP-S7TiZCQ00LQXyD1ClqHlarqbcdxo",
+    "scope": "https:\/\/www.googleapis.com\/auth\/drive.file",
+    "token_type": "Bearer",
+    "refresh_token_expires_in": 604799,
+    "created": 1777065719
+}

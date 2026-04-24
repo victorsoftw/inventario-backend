@@ -32,6 +32,7 @@ class GoogleDriveService {
             $this->client->setAuthConfig($oauthCredPath);
             $this->client->addScope(Drive::DRIVE_FILE);
             $this->client->setAccessType('offline');
+            $this->client->setRedirectUri('http://localhost');
 
             $token = json_decode(file_get_contents($oauthTokenPath), true);
             $this->client->setAccessToken($token);

@@ -28,15 +28,19 @@ $client->setAuthConfig($oauthCredPath);
 $client->addScope(\Google\Service\Drive::DRIVE_FILE);
 $client->setAccessType('offline');
 $client->setPrompt('consent');
-$client->setRedirectUri('urn:ietf:wg:oauth:2.0:oob');
+$client->setRedirectUri('http://localhost');
 
 if (!isset($argv[1])) {
     // PASO 1: Mostrar URL de autorización
     $authUrl = $client->createAuthUrl();
     echo "=== PASO 1: Autorizar la aplicación ===\n";
-    echo "Abre esta URL en tu navegador y autoriza con bautistavictorsaul@gmail.com:\n\n";
+    echo "1. Abre esta URL en Chrome con bautistavictorsaul@gmail.com:\n\n";
     echo $authUrl . "\n\n";
-    echo "Luego ejecuta: php generate_oauth_token.php CODIGO_DE_AUTORIZACION\n";
+    echo "2. Autoriza la app → el navegador intentará abrir http://localhost y dará error.\n";
+    echo "3. COPIA EL PARÁMETRO 'code' DE LA URL DE LA BARRA DEL NAVEGADOR.\n";
+    echo "   Ejemplo: http://localhost/?code=4/0AbCD...&scope=...\n";
+    echo "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n";
+    echo "4. Ejecuta: php generate_oauth_token.php 4/0AbCD...\n";
 } else {
     // PASO 2: Intercambiar el código por el token
     $code = $argv[1];
