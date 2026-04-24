@@ -173,9 +173,7 @@ class CatalogoController {
         if (isset($request->query['familia_id'])) {
             $query->where('familia_id', $request->query['familia_id']);
         }
-        if (isset($request->query['activo'])) {
-            $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
-        }
+        // catalogo_articulos no tiene columna 'activo' — filtro removido
         return $this->app->json(['data' => $query->get()], 200);
     }
 
@@ -204,7 +202,7 @@ class CatalogoController {
                 'tipo_bien_id'=> $data['tipo_bien_id'] ?? null,
                 'precio'      => $data['precio']       ?? null,
                 'num_factura' => $data['num_factura']  ?? null,
-                'activo'      => $data['activo']       ?? true,
+                // catalogo_articulos no tiene columna 'activo'
             ]);
             $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo creado', 'data' => $articulo], 201);
@@ -221,15 +219,15 @@ class CatalogoController {
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
         try {
-            if (isset($data['familia_id']))  $articulo->familia_id   = $data['familia_id'];
-            if (isset($data['codigo']))      $articulo->codigo       = $data['codigo'];
-            // Acepta 'nombre' o 'descripcion'
-            if (isset($data['nombre']))      $articulo->nombre       = $data['nombre'];
-            if (isset($data['descripcion'])) $articulo->nombre       = $data['descripcion'];
+            if (isset($data['familia_id']))   $articulo->familia_id   = $data['familia_id'];
+            if (isset($data['codigo']))       $articulo->codigo       = $data['codigo'];
+            // Acepta 'nombre' o 'descripcion' (compatibilidad frontend)
+            if (isset($data['nombre']))       $articulo->nombre       = $data['nombre'];
+            if (isset($data['descripcion']))  $articulo->nombre       = $data['descripcion'];
             if (isset($data['tipo_bien_id'])) $articulo->tipo_bien_id = $data['tipo_bien_id'];
-            if (isset($data['precio']))      $articulo->precio       = $data['precio'];
-            if (isset($data['num_factura'])) $articulo->num_factura  = $data['num_factura'];
-            if (isset($data['activo']))      $articulo->activo       = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+            if (isset($data['precio']))       $articulo->precio       = $data['precio'];
+            if (isset($data['num_factura']))  $articulo->num_factura  = $data['num_factura'];
+            // catalogo_articulos NO tiene columna 'activo' — se ignora si el frontend la envía
             $articulo->save();
             $articulo->load('familia.serie');
             return $this->app->json(['message' => 'Artículo actualizado', 'data' => $articulo], 200);
@@ -242,12 +240,13 @@ class CatalogoController {
         $articulo = Articulo::find($id);
         if (!$articulo) return $this->app->json(['error' => 'Artículo no encontrado'], 404);
 
+        // catalogo_articulos NO tiene columna 'activo'.
+        // Se realiza eliminación física solo si no tiene bienes asociados.
         try {
-            $articulo->activo = false;
-            $articulo->save();
-            return $this->app->json(['message' => 'Artículo desactivado'], 200);
+            $articulo->delete();
+            return $this->app->json(['message' => 'Artículo eliminado del catálogo'], 200);
         } catch (Exception $e) {
-            return $this->app->json(['error' => 'No es posible desactivar el artículo: ' . $e->getMessage()], 409);
+            return $this->app->json(['error' => 'No se puede eliminar el artículo (puede tener bienes asociados): ' . $e->getMessage()], 409);
         }
     }
 

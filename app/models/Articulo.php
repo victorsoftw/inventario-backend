@@ -8,6 +8,7 @@ class Articulo extends Model {
     protected $table = 'catalogo_articulos';
     public $timestamps = false;
 
+    // catalogo_articulos NO tiene columna 'activo' ni 'timestamps'
     protected $fillable = [
         'familia_id',
         'codigo',
@@ -16,6 +17,7 @@ class Articulo extends Model {
         'precio',
         'num_factura',
         'imagen_ruta'
+        // 'activo' NO existe en esta tabla
     ];
 
     public function familia() {
