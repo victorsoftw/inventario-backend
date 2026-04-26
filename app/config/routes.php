@@ -17,6 +17,8 @@ use app\middlewares\AdminOrSecretariaMiddleware;
 use app\middlewares\DirectorReadOnlyMiddleware;
 use app\middlewares\CorsMiddleware;
 use app\controllers\AuditoriaController;
+use app\controllers\FolioSiiaController;
+use app\controllers\ProfesorIdentificadorController;
 use flight\Engine;
 use flight\net\Router;
 
@@ -53,7 +55,23 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);    
-    
+
+    // MÓDULO 2.5: GESTIÓN DE FOLIOS SÍIA
+    $router->group('/folios-siia', function() use ($router, $app) {
+        $router->get('/usuario/@id:[0-9]+', [ new FolioSiiaController($app), 'getByUsuario' ]);
+        $router->post('', [ new FolioSiiaController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new FolioSiiaController($app), 'update' ]);
+        $router->delete('/@id:[0-9]+', [ new FolioSiiaController($app), 'destroy' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
+
+    // MÓDULO 2.6: GESTIÓN DE IDENTIFICADORES
+    $router->group('/identificadores', function() use ($router, $app) {
+        $router->get('/usuario/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'getByUsuario' ]);
+        $router->post('', [ new ProfesorIdentificadorController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'update' ]);
+        $router->delete('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'destroy' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
+
     // MÓDULO 3: GESTIÓN DE CATÁLOGOS
     // - Admin: Punto de inicio del sistema (Pasos 2 al 7 del Setup).
     // - Secretaria: Consulta los catálogos para llenar selects y podría añadir marcas/modelos nuevos dinámicamente si falta.

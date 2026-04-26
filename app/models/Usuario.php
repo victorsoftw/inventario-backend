@@ -3,6 +3,8 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\FolioSiia;
+use app\models\ProfesorIdentificador;
 
 class Usuario extends Model {
     protected $table = 'usuarios';
