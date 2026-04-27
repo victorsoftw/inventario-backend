@@ -164,26 +164,13 @@ class BienController {
 
             $bien = new Bien();
             $bien->num_inventario         = $inventarioData['num_inventario'];
-            $bien->serie_codigo           = $inventarioData['serie_codigo'];
-            $bien->familia_codigo         = $inventarioData['familia_codigo'];
-            $bien->articulo_codigo        = $inventarioData['articulo_codigo'];
             $bien->num_inventario_interno = $inventarioData['num_inventario_interno'];
             $bien->articulo_id            = $data['articulo_id'];
             $bien->descripcion            = $data['descripcion'];
             $bien->edificio_id            = $data['edificio_id'];
             $bien->contexto_resguardo     = $data['contexto_resguardo'];
 
-            // RF-024 / v7.0: Asociar el folio_siia_id correcto según el profesor y el contexto
-            if (!empty($data['responsable_id'])) {
-                $identificador = \app\models\ProfesorIdentificador::where('usuario_id', $data['responsable_id'])
-                    ->where('contexto', $data['contexto_resguardo'])
-                    ->first();
-                if ($identificador) {
-                    $bien->folio_siia_id = $identificador->folio_siia_id;
-                }
-            }
-
-            // Opcionales
+            // RF-024 / v7.0: folio_siia_id eliminado de bienes en v4.0. Se obtiene por relaciones si es necesario.
             if (isset($data['marca_id']))       $bien->marca_id       = $data['marca_id'];
             if (isset($data['modelo_id']))      $bien->modelo_id      = $data['modelo_id'];
             if (isset($data['num_serie']))      $bien->num_serie      = $data['num_serie'];
