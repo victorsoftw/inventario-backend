@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class FolioSiia extends Model {
+class FolioSiia extends BaseModel {
     protected $table = 'folios_siia';
     public $timestamps = false;
 

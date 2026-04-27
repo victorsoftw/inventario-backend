@@ -37,18 +37,49 @@ class GoogleDriveService {
             $token = json_decode(file_get_contents($oauthTokenPath), true);
             $this->client->setAccessToken($token);
 
-            // Refrescar el token si expiró
+            // Refrescar el token si expiró usando cURL directo (la librería google/apiclient
+            // a veces falla con "Empty reply from server" al usar su handler interno en XAMPP)
             if ($this->client->isAccessTokenExpired()) {
                 if (!empty($token['refresh_token'])) {
-                    $newToken = $this->client->fetchAccessTokenWithRefreshToken($token['refresh_token']);
+                    // Intentar refresh con la librería primero
+                    try {
+                        $newToken = $this->client->fetchAccessTokenWithRefreshToken($token['refresh_token']);
+                        if (isset($newToken['error'])) {
+                            throw new Exception($newToken['error_description'] ?? $newToken['error']);
+                        }
+                    } catch (\Throwable $libErr) {
+                        // Fallback: refresh manual con cURL directo (funciona en XAMPP)
+                        $credRaw = json_decode(file_get_contents($oauthCredPath), true);
+                        $web     = $credRaw['web'] ?? $credRaw['installed'] ?? [];
+                        $ch = curl_init('https://oauth2.googleapis.com/token');
+                        curl_setopt_array($ch, [
+                            CURLOPT_RETURNTRANSFER => true,
+                            CURLOPT_POST           => true,
+                            CURLOPT_TIMEOUT        => 15,
+                            CURLOPT_POSTFIELDS     => http_build_query([
+                                'grant_type'    => 'refresh_token',
+                                'refresh_token' => $token['refresh_token'],
+                                'client_id'     => $web['client_id'],
+                                'client_secret' => $web['client_secret'],
+                            ]),
+                        ]);
+                        $raw = curl_exec($ch);
+                        curl_close($ch);
+                        $newToken = json_decode($raw, true) ?? [];
+                        if (isset($newToken['error'])) {
+                            throw new Exception('OAuth refresh falló: ' . ($newToken['error_description'] ?? $newToken['error']));
+                        }
+                    }
+
                     // Preservar refresh_token si no viene en la respuesta
                     if (empty($newToken['refresh_token'])) {
                         $newToken['refresh_token'] = $token['refresh_token'];
                     }
+                    $newToken['created'] = time();
                     file_put_contents($oauthTokenPath, json_encode($newToken));
                     $this->client->setAccessToken($newToken);
                 } else {
-                    throw new Exception('OAuth token expirado. Ejecuta: php generate_oauth_token.php para regenerarlo.');
+                    throw new Exception('OAuth token expirado y sin refresh_token. Ejecuta: php generate_oauth_token.php');
                 }
             }
 
@@ -132,6 +163,40 @@ class GoogleDriveService {
         }
 
         return $file->webViewLink ?? $file->webContentLink ?? ('https://drive.google.com/file/d/' . $file->id . '/view');
+    }
+
+    /**
+     * Elimina un archivo de Drive por su ID.
+     * Falla silenciosamente si el archivo ya no existe.
+     */
+    public function deleteFile(string $fileId): void {
+        try {
+            $this->service->files->delete($fileId, [
+                'supportsAllDrives' => true,
+            ]);
+        } catch (\Throwable $e) {
+            // Si ya fue eliminado o no existe, no interrumpir el flujo
+            error_log('[GoogleDriveService::deleteFile] No se pudo eliminar ' . $fileId . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Extrae el File ID de una URL de Google Drive.
+     * Soporta formatos:
+     *   - https://drive.google.com/file/d/{ID}/view...
+     *   - https://drive.google.com/open?id={ID}
+     * Devuelve null si no se puede extraer.
+     */
+    public static function extractFileId(string $url): ?string {
+        // Formato /file/d/{ID}/
+        if (preg_match('#/file/d/([a-zA-Z0-9_\-]+)#', $url, $m)) {
+            return $m[1];
+        }
+        // Formato ?id={ID}
+        if (preg_match('#[?&]id=([a-zA-Z0-9_\-]+)#', $url, $m)) {
+            return $m[1];
+        }
+        return null;
     }
 
     /** Extrae el client_email del JSON de credenciales para mostrar en mensajes de error */

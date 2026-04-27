@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Edificio extends Model {
+class Edificio extends BaseModel {
     protected $table = 'edificios';
     public $timestamps = false;
 
@@ -23,5 +24,9 @@ class Edificio extends Model {
 
     public function espacios() {
         return $this->hasMany(Espacio::class, 'edificio_id');
+    }
+
+    public function adscripcion() {
+        return $this->belongsTo(Adscripcion::class, 'adscripcion_id');
     }
 }

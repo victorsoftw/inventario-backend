@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Prestamo extends Model {
+class Prestamo extends BaseModel {
     protected $table = 'prestamos';
     public $timestamps = false; // Usa campos manuales
 

@@ -3,10 +3,11 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 use app\models\FolioSiia;
 use app\models\ProfesorIdentificador;
 
-class Usuario extends Model {
+class Usuario extends BaseModel {
     protected $table = 'usuarios';
     public $timestamps = false; // Manejamos creado_en y actualizado_en manualmente si no usamos timestamps típicos, aunque la DB lo hace
 

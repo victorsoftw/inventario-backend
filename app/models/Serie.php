@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Serie extends Model {
+class Serie extends BaseModel {
     // v4.0: tabla renombrada de catalogo_series → series
     protected $table = 'catalogo_series';
     public $timestamps = false;

@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Articulo extends Model {
+class Articulo extends BaseModel {
     protected $table = 'catalogo_articulos';
     public $timestamps = false;
 

@@ -170,7 +170,9 @@ class BienController {
             $bien->edificio_id            = $data['edificio_id'];
             $bien->contexto_resguardo     = $data['contexto_resguardo'];
 
-            // RF-024 / v7.0: folio_siia_id eliminado de bienes en v4.0. Se obtiene por relaciones si es necesario.
+            // RF-024 / v7.0: folio_siia_id NO se asigna directamente en bienes.
+            // El folio SIIA vive en profesor_identificadores (por usuario y contexto).
+            // El trigger de BD lo relaciona a través de num_resguardo al generarlo.
             if (isset($data['marca_id']))       $bien->marca_id       = $data['marca_id'];
             if (isset($data['modelo_id']))      $bien->modelo_id      = $data['modelo_id'];
             if (isset($data['num_serie']))      $bien->num_serie      = $data['num_serie'];
@@ -184,35 +186,47 @@ class BienController {
             if (isset($data['nfc_uid']))        $bien->nfc_uid        = $data['nfc_uid'];
             if (isset($data['registrado_por'])) $bien->registrado_por = $data['registrado_por'];
 
-            // RF-025 / RF-026: Generar QR, Código de Barras y subir a Drive
+            // RF-025 / RF-026: Generar QR, Código de Barras y subir a Drive/Local
             $advertenciaQr    = null;
-            $advertenciaBarcode = null;
             $advertenciaDrive = null;
-            $qrUrl = null;
+            $qrUrl      = null;
             $barcodeUrl = null;
 
             try {
-                $qrService = new QrService();
+                $qrService      = new QrService();
                 $barcodeService = new BarcodeService();
-                $config    = $this->app->get('config');
-                $baseUrl   = rtrim($config['app']['url'] ?? 'http://localhost', '/');
-                $urlBien   = $baseUrl . '/bienes/' . $inventarioData['num_inventario'];
-                $qrPath    = $qrService->generateQr($urlBien, $inventarioData['num_inventario']);
-                $barcodePath = $barcodeService->generateBarcode($inventarioData['num_inventario']);
+                $config         = $this->app->get('config');
+                $frontendUrl    = ($config['app']['frontend_url'] !== '*')
+                    ? rtrim($config['app']['frontend_url'], '/')
+                    : rtrim($config['app']['url'] ?? 'http://localhost', '/');
 
-                // RF-026: Guardar QR y Barcode via ImagenService (local o Drive según config)
+                $urlBien     = $frontendUrl . '/bienes/' . $inventarioData['num_inventario'];
+                // BUG FIX: 'descripcion' viene de $data, no de $inventarioData
+                $qrPath      = $qrService->generateQr($urlBien, $inventarioData['num_inventario']);
+                $barcodePath = $barcodeService->generateBarcode($inventarioData['num_inventario'], $data['descripcion']);
+
+                // RF-026: Subir QR y Barcode via ImagenService (local o Drive según config)
                 try {
                     $imagenService = new ImagenService();
-                    $qrUrl         = $imagenService->subir($qrPath,      'QR_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'qr');
-                    $barcodeUrl    = $imagenService->subir($barcodePath,  'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'barcodes');
-                    if (file_exists($qrPath))      unlink($qrPath);
-                    if (file_exists($barcodePath)) unlink($barcodePath);
+                    $qrUrl      = $imagenService->subir($qrPath,     'QR_'      . $inventarioData['num_inventario'] . '.png', 'image/png', 'qr');
+                    $barcodeUrl = $imagenService->subir($barcodePath, 'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'barcodes');
+
+                    if (file_exists($qrPath))      @unlink($qrPath);
+                    if (file_exists($barcodePath)) @unlink($barcodePath);
+
                 } catch (Exception $de) {
-                    $advertenciaDrive = 'Imágenes generadas pero no guardadas: ' . $de->getMessage();
-                    if (file_exists($qrPath))      unlink($qrPath);
-                    if (file_exists($barcodePath)) unlink($barcodePath);
+                    // Registrar el motivo real del fallo en el log de errores
+                    $errorMsg = 'Drive/Storage error al registrar bien ' . $inventarioData['num_inventario'] . ': ' . $de->getMessage();
+                    error_log('[BienController::store] ' . $errorMsg);
+                    $advertenciaDrive = 'Imágenes generadas pero no guardadas en almacenamiento: ' . $de->getMessage();
+
+                    if (file_exists($qrPath))      @unlink($qrPath);
+                    if (file_exists($barcodePath)) @unlink($barcodePath);
                 }
+
             } catch (\Throwable $qe) {
+                $errorMsg = 'Error al generar códigos para bien ' . ($inventarioData['num_inventario'] ?? 'N/A') . ': ' . $qe->getMessage();
+                error_log('[BienController::store] ' . $errorMsg);
                 $advertenciaQr = 'No se pudo generar QR o Código de Barras: ' . $qe->getMessage();
             }
 
@@ -326,7 +340,7 @@ class BienController {
      * Genera etiqueta imprimible 59x29mm con Código de Barras.
      */
     public function etiqueta($id) {
-        $bien = Bien::with(['articulo', 'marca', 'modelo'])->find($id);
+        $bien = Bien::with(['articulo', 'marca', 'modelo', 'edificio.adscripcion'])->find($id);
         if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
         try {
@@ -340,6 +354,7 @@ class BienController {
                 'modelo_nombre'  => $bien->modelo->nombre ?? 'N/A',
                 'num_serie'      => $bien->num_serie ?? 'S/N',
                 'num_inventario' => $bien->num_inventario,
+                'carrera_nombre' => $bien->edificio->adscripcion->descripcion ?? '',
             ];
 
             ob_start();
@@ -363,13 +378,13 @@ class BienController {
      * Genera etiqueta imprimible 59x29mm con Código QR.
      */
     public function etiquetaQr($id) {
-        $bien = Bien::with(['articulo', 'marca', 'modelo'])->find($id);
+        $bien = Bien::with(['articulo', 'marca', 'modelo', 'edificio.adscripcion'])->find($id);
         if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
         try {
             $config  = $this->app->get('config');
-            $baseUrl = rtrim($config['app']['url'] ?? 'http://localhost', '/');
-            $urlBien = $baseUrl . '/bienes/' . $bien->num_inventario;
+            $frontendUrl = $config['app']['frontend_url'] !== '*' ? rtrim($config['app']['frontend_url'], '/') : rtrim($config['app']['url'] ?? 'http://localhost', '/');
+            $urlBien = $frontendUrl . '/bienes/' . $bien->num_inventario;
 
             $qrService  = new QrService();
             $code_base64 = $qrService->generateQrBase64($urlBien);
@@ -380,6 +395,7 @@ class BienController {
                 'modelo_nombre'  => $bien->modelo->nombre ?? 'N/A',
                 'num_serie'      => $bien->num_serie ?? 'S/N',
                 'num_inventario' => $bien->num_inventario,
+                'carrera_nombre' => $bien->edificio->adscripcion->descripcion ?? '',
             ];
 
             ob_start();
@@ -407,7 +423,7 @@ class BienController {
         if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
 
         $config  = $this->app->get('config');
-        $baseUrl = rtrim($config['app']['url'] ?? 'http://localhost', '/');
+        $frontendUrl = $config['app']['frontend_url'] !== '*' ? rtrim($config['app']['frontend_url'], '/') : rtrim($config['app']['url'] ?? 'http://localhost', '/');
 
         return $this->app->json([
             'num_inventario' => $bien->num_inventario,
@@ -415,7 +431,7 @@ class BienController {
             'descripcion'    => $bien->descripcion,
             'nfc_uid_actual' => $bien->nfc_uid, // null si aún no tiene etiqueta NFC
             // URL que se grabará en el tag NFC (NDEF Text Record)
-            'nfc_url'        => $baseUrl . '/bienes/' . $bien->num_inventario,
+            'nfc_url'        => $frontendUrl . '/bienes/' . $bien->num_inventario,
             // Instrucción para el frontend:
             // 1. Acercar etiqueta NFC al lector
             // 2. Escribir nfc_url como NDEF URI Record
@@ -480,9 +496,15 @@ class BienController {
                 default      => 'jpg',
             };
 
-            $filename      = 'BIEN_' . $bien->num_inventario . '_IMG_' . time() . '.' . $extension;
             $imagenService = new ImagenService();
-            $url           = $imagenService->subir($file['tmp_name'], $filename, $mimeType, 'bienes');
+
+            // Si ya existía una imagen anterior en Drive, eliminarla antes de subir la nueva
+            if (!empty($bien->imagen_ruta)) {
+                $imagenService->eliminarPorUrl($bien->imagen_ruta);
+            }
+
+            $filename = 'BIEN_' . $bien->num_inventario . '_IMG_' . time() . '.' . $extension;
+            $url      = $imagenService->subir($file['tmp_name'], $filename, $mimeType, 'bienes');
 
             // Guardar URL en BD
             $bien->imagen_ruta = $url;

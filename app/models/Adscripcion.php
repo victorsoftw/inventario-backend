@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Adscripcion extends Model {
+class Adscripcion extends BaseModel {
     protected $table = 'adscripciones';
     public $timestamps = false;
 

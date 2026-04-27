@@ -15,8 +15,8 @@ class QrService {
     public function generarQrTemporal(string $url, string $identificador): string {
         $options = new QROptions([
             'version'    => 5,
-            'outputType' => QROutputInterface::GDIMAGE_PNG,
-            'eccLevel'   => QRCode::ECC_L,
+            'outputType' => \chillerlan\QRCode\Output\QRGdImagePNG::class,
+            'eccLevel'   => \chillerlan\QRCode\Common\EccLevel::L,
             'scale'      => 5,
         ]);
         
@@ -44,8 +44,8 @@ class QrService {
     public function generateQrBase64(string $url): string {
         $options = new QROptions([
             'version'    => 5,
-            'outputType' => QROutputInterface::GDIMAGE_PNG,
-            'eccLevel'   => QRCode::ECC_L,
+            'outputType' => \chillerlan\QRCode\Output\QRGdImagePNG::class,
+            'eccLevel'   => \chillerlan\QRCode\Common\EccLevel::L,
             'scale'      => 8,
         ]);
         $qrcode = new QRCode($options);

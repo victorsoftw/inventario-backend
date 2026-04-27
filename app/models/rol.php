@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Rol extends Model {
+class Rol extends BaseModel {
     protected $table = 'roles';
     
     // Solo existe fecha_hora_registro en la BD, deshabilitamos timestamps

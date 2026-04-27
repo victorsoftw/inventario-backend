@@ -76,6 +76,32 @@ class ImagenService {
         return $this->baseUrl . '/uploads/' . $subfolder . '/' . $filename;
     }
 
+    /**
+     * Elimina una imagen del storage (Drive o local) a partir de su URL pública.
+     * Útil para reemplazar la imagen anterior cuando se re-sube una nueva.
+     * Falla silenciosamente para no interrumpir el flujo principal.
+     *
+     * @param string $url  URL almacenada en BD (imagen_ruta, qr_codigo, codigo_barras)
+     */
+    public function eliminarPorUrl(string $url): void {
+        if (empty($url)) return;
+
+        if ($this->modo === 'drive') {
+            $fileId = GoogleDriveService::extractFileId($url);
+            if ($fileId) {
+                $drive = new GoogleDriveService();
+                $drive->deleteFile($fileId);
+            }
+        } else {
+            // Modo local: convertir URL a ruta física
+            $relative = str_replace(rtrim($this->baseUrl, '/'), '', $url);
+            $filePath = rtrim($this->publicPath, '/') . '/' . ltrim($relative, '/');
+            if (file_exists($filePath)) {
+                @unlink($filePath);
+            }
+        }
+    }
+
     // ──────────────────────────────────────────────────────────────
     // MODO DRIVE (Shared Drive o delegación OAuth)
     // ──────────────────────────────────────────────────────────────

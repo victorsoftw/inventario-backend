@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class ProfesorIdentificador extends Model {
+class ProfesorIdentificador extends BaseModel {
     protected $table = 'profesor_identificadores';
     public $timestamps = false;
 

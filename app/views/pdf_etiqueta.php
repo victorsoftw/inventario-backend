@@ -30,6 +30,16 @@
             letter-spacing: 0.3px;
             text-transform: uppercase;
         }
+        .carrera {
+            font-size: 4.8pt;
+            text-align: center;
+            color: #444;
+            text-transform: uppercase;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .desc {
             font-size: 5pt;
             white-space: nowrap;
@@ -43,7 +53,7 @@
         .code-img {
             max-width: 100%;
             height: auto;
-            max-height: <?= ($modo ?? 'barras') === 'qr' ? '14mm' : '10mm' ?>;
+            max-height: <?= ($modo ?? 'barras') === 'qr' ? '13mm' : '10mm' ?>;
             display: block;
             margin: 0 auto;
         }
@@ -59,6 +69,9 @@
 <body>
     <div class="etiqueta">
         <div class="header">UNIVERSIDAD TECNOLÓGICA DE LA COSTA</div>
+        <?php if (!empty($bien['carrera_nombre'])): ?>
+        <div class="carrera"><?= htmlspecialchars($bien['carrera_nombre']) ?></div>
+        <?php endif; ?>
         <div class="desc"><?= htmlspecialchars(mb_strimwidth($bien['descripcion'], 0, 55, '…')) ?></div>
         <div class="desc" style="font-size:4.5pt; color:#333;">
             <?= htmlspecialchars($bien['marca_nombre']) ?> <?= htmlspecialchars($bien['modelo_nombre']) ?>

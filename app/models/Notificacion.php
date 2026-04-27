@@ -3,8 +3,9 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Notificacion extends Model {
+class Notificacion extends BaseModel {
     protected $table = 'notificaciones';
     public $timestamps = false;
 

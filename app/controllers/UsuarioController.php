@@ -262,4 +262,57 @@ public function update($id) {
         ], 500);
     }
 }
+
+public function changePassword($id) {
+    $request = $this->app->request();
+    $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+
+    if (empty($data['password'])) {
+        return $this->app->json(['error' => 'La nueva contraseña es requerida'], 400);
+    }
+
+    $usuario = Usuario::with('rol')->find($id);
+    if (!$usuario) {
+        return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+    }
+
+    $authUser = $request->data->user ?? null;
+
+    if ($authUser && $authUser->rol !== 'administrador') {
+        $dbRol = Rol::whereRaw('LOWER(nombre) = ?', [strtolower($authUser->rol)])->first();
+
+        if ($dbRol) {
+            $permisos = is_array($dbRol->permisos)
+                ? $dbRol->permisos
+                : (json_decode($dbRol->permisos, true) ?? []);
+
+            $usuarioRoleName = $usuario->rol->nombre ?? '';
+
+            if (isset($permisos['usuarios'])) {
+                $editar = $permisos['usuarios']['editar'] ?? [];
+
+                if (!in_array($usuarioRoleName, $editar)) {
+                    return $this->app->json([
+                        'error' => 'No tiene permisos para editar la contraseña de este usuario.'
+                    ], 403);
+                }
+            }
+        }
+    }
+
+    try {
+        $usuario->password_hash = password_hash($data['password'], PASSWORD_BCRYPT);
+        $usuario->save();
+
+        return $this->app->json([
+            'message' => 'Contraseña actualizada exitosamente'
+        ], 200);
+
+    } catch (\Throwable $e) {
+        return $this->app->json([
+            'error' => 'Error al actualizar la contraseña: ' . $e->getMessage()
+        ], 500);
+    }
+}
+
 }

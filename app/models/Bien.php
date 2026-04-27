@@ -3,16 +3,14 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Bien extends Model {
+class Bien extends BaseModel {
     protected $table = 'bienes';
     public $timestamps = false; // Manejado por bbdd en creado_en y actualizado_en
 
     protected $fillable = [
         'num_inventario',
-        'serie_codigo',
-        'familia_codigo',
-        'articulo_codigo',
         'num_inventario_interno',
         'articulo_id',
         'descripcion',
@@ -27,8 +25,8 @@ class Bien extends Model {
         'espacio_id',
         'edificio_id',
         'responsable_id',
-        'contexto_resguardo',    // <--- V4 Nuevo
-        'folio_siia_id',         // <--- V7 Asociado al profesor/contexto
+        'contexto_resguardo',    // <--- V4 Nuevo — 'edificio' | 'carrera'
+        // folio_siia_id: NO se asigna desde el controlador. Lo gestiona el trigger de BD.
         'num_resguardo',         // Auto-Generado por DB Trigger
         'imagen_ruta',
         'nfc_uid',

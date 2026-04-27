@@ -3,25 +3,27 @@
 namespace app\models;
 
 use Illuminate\Database\Eloquent\Model;
+use app\models\BaseModel;
 
-class Auditoria extends Model {
+class Auditoria extends BaseModel {
     protected $table = 'historial_auditoria';
     public $timestamps = false; // La DB se encarga del timestamp via default en la migracion (fecha_hora)
 
     protected $fillable = [
         'tabla_afectada',
         'registro_id',
-        'operacion',
+        'accion',
         'usuario_id',
-        'valores_anteriores',
-        'valores_nuevos',
-        'fecha_hora'
+        'datos_anteriores',
+        'datos_nuevos',
+        'ip_origen',
+        'fecha_hora_registro'
     ];
 
     protected $casts = [
-        'valores_anteriores' => 'array',
-        'valores_nuevos' => 'array',
-        'fecha_hora' => 'datetime'
+        'datos_anteriores' => 'array',
+        'datos_nuevos' => 'array',
+        'fecha_hora_registro' => 'datetime'
     ];
 
     public function usuario() {

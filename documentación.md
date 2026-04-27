@@ -1,0 +1,15 @@
+PROBLEMÁTICA
+El control de inventarios en las organizaciones es un proceso fundamental para monitorear, gestionar y optimizar el flujo de bienes, materias primas y productos terminados, permitiendo un adecuado uso y resguardo de los recursos disponibles.
+
+En la Dirección de Tecnologías de la Información de la Universidad Tecnológica de la Costa de Santiago Ixcuintla, Nayarit, al inicio y al final de cada cuatrimestre se realiza la revisión del inventario correspondiente al edificio tres. Actualmente, este proceso se lleva a cabo de manera manual por la asistente de la dirección, quien verifica uno por uno los materiales existentes.
+
+La principal problemática radica en que, al tratarse de una institución educativa, el volumen y la diversidad de los bienes a revisar es considerable. Entre los elementos inventariados se encuentran mesas, sillas, pizarrones, computadoras, monitores, escritorios, impresoras térmicas, impresoras 3D, teclados, ratones, entre otros. Cada uno de estos bienes cuenta con una etiqueta que incluye un código único para su identificación y control.
+
+Adicionalmente, existen formatos de resguardo de materiales asignados a los responsables de cada recurso, principalmente docentes y personal administrativo. Debido a la naturaleza minuciosa y detallada del proceso, la revisión y actualización del inventario demanda una cantidad significativa de tiempo y esfuerzo. Esta carga de trabajo resulta excesiva al recaer en una sola persona, lo que puede generar retrasos, errores en el registro y dificultades en la gestión eficiente del inventario.
+
+JUSTIFICACIÓN
+Ante esta problemática, el desarrollo de una aplicación web híbrida con conexión a una base de datos se presenta como una solución viable, pertinente y alineada con las necesidades actuales de la institución. Este tipo de aplicación permitirá centralizar la información del inventario, facilitar el acceso desde distintos dispositivos y mejorar significativamente los procesos de registro, consulta y actualización de los bienes, mediante una plataforma intuitiva y fácil de usar para el personal responsable.
+
+Asimismo, la implementación y evaluación de distintos tipos de etiquetas de identificación, como NFC, códigos QR y códigos de barras, permitirá analizar cuál de estas tecnologías se adapta mejor al contexto institucional, considerando factores como facilidad de uso, costo, durabilidad y rapidez en la lectura de información. Este enfoque comparativo fortalece la propuesta, ya que no solo busca digitalizar el inventario, sino también optimizar el método de identificación de los bienes, dejando como resultado final la adopción del tipo de etiqueta más eficiente.
+
+La justificación de este proyecto también se sustenta en la necesidad de modernizar los procesos administrativos mediante el uso de tecnologías de la información, contribuyendo a una mejor organización, reducción de tiempos operativos y mayor confiabilidad de los datos. Además, la solución propuesta puede servir como base para futuras mejoras o replicarse en otras áreas o edificios de la institución.

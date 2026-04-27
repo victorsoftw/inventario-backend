@@ -1,0 +1,1 @@
+[2026-04-27 06-09-41] PHP Warning: Undefined array key "descripcion" in C:\xampp\htdocs\inventario-backend\app\controllers\BienController.php:203  @  http://fcff-2806-102e-d-2a9a-35ba-26e2-d96d-6916.ngrok-free.app/api/bienes 

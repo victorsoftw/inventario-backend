@@ -167,13 +167,63 @@ class PrestamoController {
         }
 
         try {
+            DB::beginTransaction();
             $prestamo->estado                = 'devuelto';
             $prestamo->fecha_devolucion_real = date('Y-m-d H:i:s');
             $prestamo->save();
 
+            // Retornar bienes al solicitante original
+            if (!$prestamo->destino_externo) {
+                $bienesIds = $prestamo->bienes->pluck('id')->toArray();
+                if (!empty($bienesIds)) {
+                    Bien::whereIn('id', $bienesIds)->update(['responsable_id' => $prestamo->solicitante_id]);
+                    // El trigger se encarga del num_resguardo
+                }
+            }
+
+            DB::commit();
             return $this->app->json(['message' => 'Devolución registrada correctamente', 'data' => $prestamo], 200);
         } catch (Exception $e) {
+            DB::rollBack();
             return $this->app->json(['error' => 'Error al registrar devolución: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * RF-061: Activar préstamo después de obtener firmas.
+     */
+    public function activar($id) {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'Solo la Secretaria o el Administrador pueden activar préstamos'], 403);
+        }
+
+        $prestamo = Prestamo::with('bienes')->find($id);
+        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
+        if ($prestamo->estado !== 'aprobado' && $prestamo->estado !== 'pendiente') {
+            return $this->app->json(['error' => 'El préstamo debe estar pendiente o aprobado (impreso) para poder activarse'], 400);
+        }
+
+        try {
+            DB::beginTransaction();
+            $prestamo->estado = 'activo';
+            $prestamo->save();
+
+            // Reasignar bienes al receptor
+            if (!$prestamo->destino_externo && $prestamo->receptor_id) {
+                $bienesIds = $prestamo->bienes->pluck('id')->toArray();
+                if (!empty($bienesIds)) {
+                    Bien::whereIn('id', $bienesIds)->update(['responsable_id' => $prestamo->receptor_id]);
+                    // El trigger trg_generar_num_resguardo hará el resto
+                }
+            }
+            DB::commit();
+
+            return $this->app->json(['message' => 'Préstamo activado exitosamente', 'data' => $prestamo], 200);
+        } catch (Exception $e) {
+            DB::rollBack();
+            return $this->app->json(['error' => 'Error al activar préstamo: ' . $e->getMessage()], 500);
         }
     }
 

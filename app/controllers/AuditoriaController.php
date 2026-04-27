@@ -28,13 +28,13 @@ class AuditoriaController {
             $query->where('usuario_id', $request->query['usuario_id']);
         }
         if (!empty($request->query['fecha_inicio']) && !empty($request->query['fecha_fin'])) {
-            $query->whereBetween('fecha_hora', [
+            $query->whereBetween('fecha_hora_registro', [
                 $request->query['fecha_inicio'] . ' 00:00:00',
                 $request->query['fecha_fin'] . ' 23:59:59'
             ]);
         }
 
-        $resultados = $query->orderBy('fecha_hora', 'desc')->get();
+        $resultados = $query->orderBy('fecha_hora_registro', 'desc')->get();
 
         return $this->app->json([
             'message' => 'Historial de auditoría recuperado',

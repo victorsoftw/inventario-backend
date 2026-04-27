@@ -11,9 +11,11 @@ use app\controllers\BienController;
 use app\controllers\PrestamoController;
 use app\controllers\NotificacionController;
 use app\controllers\ReporteController;
+use app\controllers\ResguardoController;
 use app\middlewares\SecurityHeadersMiddleware;
 use app\middlewares\JwtMiddleware;
 use app\middlewares\AdminOrSecretariaMiddleware;
+use app\middlewares\AdminMiddleware;
 use app\middlewares\DirectorReadOnlyMiddleware;
 use app\middlewares\CorsMiddleware;
 use app\controllers\AuditoriaController;
@@ -44,7 +46,14 @@ $router->group('/api', function(Router $router) use ($app) {
     // ========================================================================
     // Nota Postman: Todas estas rutas comparten el AdminOrSecretariaMiddleware.
     // La separación real ocurre vía RBAC (JSONB) dentro de cada controlador.
-    
+    // MÓDULO ADMINISTRADOR EXTRA (Roles, etc.)
+    $router->group('/administrador', function() use ($router, $app) {
+        $router->get('/roles', function() use ($app) {
+            $roles = \app\models\Rol::all();
+            return $app->json(['data' => $roles], 200);
+        });
+    }, [ JwtMiddleware::class, AdminMiddleware::class ]);
+
     // MÓDULO 2: GESTIÓN DE USUARIOS
     // - Admin: Manda a llamar todo (crear, editar a cualquier nivel).
     // - Secretaria: Se le limita (vía JSONB RBAC en el controller) a crear y editar únicamente "profesores".
@@ -114,22 +123,25 @@ $router->group('/api', function(Router $router) use ($app) {
 
     // MÓDULO 4: ESTRUCTURA FÍSICA
     // - Admin: Configura el árbol de adscripciones (Paso 1 del Setup). Crea Edificios (Paso 8) y Espacios (Paso 9).
-    // - Secretaria: Vincula "responsables_espacio", que completa su Bloque 5 de trabajo diario.
     $router->group('/estructura', function() use ($router, $app) {
-        $router->get('/adscripciones', [ new AdscripcionController($app), 'index' ]);
         $router->post('/adscripciones', [ new AdscripcionController($app), 'store' ]);
         $router->put('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'update' ]);
         $router->delete('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'destroy' ]);
 
-        $router->get('/edificios', [ new EdificioController($app), 'index' ]);
         $router->post('/edificios', [ new EdificioController($app), 'store' ]);
         $router->put('/edificios/@id:[0-9]+', [ new EdificioController($app), 'update' ]);
         $router->delete('/edificios/@id:[0-9]+', [ new EdificioController($app), 'destroy' ]);
 
-        $router->get('/espacios', [ new EspacioController($app), 'index' ]);
         $router->post('/espacios', [ new EspacioController($app), 'store' ]);
         $router->put('/espacios/@id:[0-9]+', [ new EspacioController($app), 'update' ]);
         $router->delete('/espacios/@id:[0-9]+', [ new EspacioController($app), 'destroy' ]);
+    }, [ JwtMiddleware::class, AdminMiddleware::class ]); 
+
+    // - Secretaria: Vincula "responsables_espacio", y ambos pueden consultar
+    $router->group('/estructura', function() use ($router, $app) {
+        $router->get('/adscripciones', [ new AdscripcionController($app), 'index' ]);
+        $router->get('/edificios', [ new EdificioController($app), 'index' ]);
+        $router->get('/espacios', [ new EspacioController($app), 'index' ]);
         
         // Bloque 5 de Secretaria: Asignar responsables de espacio
         $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
@@ -169,6 +181,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('', [ new PrestamoController($app), 'index' ]);
         $router->post('', [ new PrestamoController($app), 'store' ]); // Peticion Profesor
         $router->patch('/@id:[0-9]+/imprimir', [ new PrestamoController($app), 'imprimir' ]); // Secretaria imprime=aprueba
+        $router->patch('/@id:[0-9]+/activar', [ new PrestamoController($app), 'activar' ]); // Secretaria activa tras firmas
         $router->patch('/@id:[0-9]+/cancelar', [ new PrestamoController($app), 'cancelar' ]);
         $router->patch('/@id:[0-9]+/devolver', [ new PrestamoController($app), 'devolver' ]);
     }, [ JwtMiddleware::class ]);
@@ -192,6 +205,16 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]); //generar pdf de prestamo
     }, [ JwtMiddleware::class ]);
 
+    // MÓDULO 8.5: GESTIÓN DE RESGUARDOS (RF-060A)
+    // Panel: GET lista+stats, POST crear, PUT editar, PATCH dar-de-baja, GET detalle
+    $router->group('/resguardos', function() use ($router, $app) {
+        $router->get('',                        [ new ResguardoController($app), 'index' ]);       // lista + stats del panel
+        $router->post('',                       [ new ResguardoController($app), 'store' ]);       // + Nuevo Resguardo
+        $router->get('/@id:[0-9]+',             [ new ResguardoController($app), 'show' ]);        // detalle
+        $router->put('/@id:[0-9]+',             [ new ResguardoController($app), 'update' ]);      // editar
+        $router->patch('/@id:[0-9]+/baja',      [ new ResguardoController($app), 'darDeBaja' ]);   // dar de baja (desactivar)
+    }, [ JwtMiddleware::class ]);
+
     // MÓDULO 9: NOTIFICACIONES
     $router->group('/notificaciones', function() use ($router, $app) {
         $router->get('', [ new NotificacionController($app), 'index' ]);
@@ -200,11 +223,26 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/enviar-email', [ new NotificacionController($app), 'enviarEmail' ]);
     }, [ JwtMiddleware::class ]);
 
+    // FOLIOS SIIA Y ESTRUCTURA IDENTIFICADORES (RF-009)
+    $router->group('/folios-siia', function() use ($router, $app) {
+        $router->get('', [ new FolioSiiaController($app), 'index' ]);
+        $router->post('', [ new FolioSiiaController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new FolioSiiaController($app), 'update' ]);
+        $router->delete('/@id:[0-9]+', [ new FolioSiiaController($app), 'destroy' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
+
+    $router->group('/identificadores', function() use ($router, $app) {
+        $router->get('', [ new ProfesorIdentificadorController($app), 'index' ]);
+        $router->post('', [ new ProfesorIdentificadorController($app), 'store' ]);
+        $router->put('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'update' ]);
+        $router->delete('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'destroy' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
+
     // MÓDULO 10: AUDITORÍA (RF-045A)
     // - Admin: Puede mirar el historial completo (solo lectura).
     $router->group('/auditoria', function() use ($router, $app) {
         $router->get('', [ new AuditoriaController($app), 'index' ]);
-    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
+    }, [ JwtMiddleware::class, AdminMiddleware::class ]);
 
     // ========================================================================
     // ÁREA: PROFESOR (Restringido - Solo vista y uso de sus resguardos)
