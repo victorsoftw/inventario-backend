@@ -4,6 +4,7 @@ namespace app\services;
 
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
+use chillerlan\QRCode\Output\QROutputInterface;
 
 class QrService {
 
@@ -14,7 +15,7 @@ class QrService {
     public function generarQrTemporal(string $url, string $identificador): string {
         $options = new QROptions([
             'version'    => 5,
-            'outputType' => QRCode::OUTPUT_IMAGE_PNG,
+            'outputType' => QROutputInterface::GDIMAGE_PNG,
             'eccLevel'   => QRCode::ECC_L,
             'scale'      => 5,
         ]);
@@ -43,7 +44,7 @@ class QrService {
     public function generateQrBase64(string $url): string {
         $options = new QROptions([
             'version'    => 5,
-            'outputType' => QRCode::OUTPUT_IMAGE_PNG,
+            'outputType' => QROutputInterface::GDIMAGE_PNG,
             'eccLevel'   => QRCode::ECC_L,
             'scale'      => 8,
         ]);

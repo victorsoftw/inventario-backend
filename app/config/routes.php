@@ -133,6 +133,9 @@ $router->group('/api', function(Router $router) use ($app) {
         
         // Bloque 5 de Secretaria: Asignar responsables de espacio
         $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
+        
+        // Obtener todos los responsables de los espacios
+        $router->get('/responsables', [ new EspacioController($app), 'getTodosLosResponsables' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]); 
 
     // MÓDULO 5: GESTIÓN DE BIENES

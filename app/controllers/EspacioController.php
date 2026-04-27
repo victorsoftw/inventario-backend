@@ -149,4 +149,16 @@ class EspacioController {
             return $this->app->json(['error' => 'Error al asignar responsable: ' . $e->getMessage()], 500);
         }
     }
+
+    /**
+     * RF-022: Obtener todos los responsables asignados a los espacios
+     */
+    public function getTodosLosResponsables() {
+        try {
+            $responsables = ResponsableEspacio::with(['usuario', 'espacio'])->get();
+            return $this->app->json(['data' => $responsables], 200);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al obtener responsables: ' . $e->getMessage()], 500);
+        }
+    }
 }

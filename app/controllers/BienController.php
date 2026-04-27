@@ -225,7 +225,7 @@ class BienController {
                     if (file_exists($qrPath))      unlink($qrPath);
                     if (file_exists($barcodePath)) unlink($barcodePath);
                 }
-            } catch (Exception $qe) {
+            } catch (\Throwable $qe) {
                 $advertenciaQr = 'No se pudo generar QR o Código de Barras: ' . $qe->getMessage();
             }
 
