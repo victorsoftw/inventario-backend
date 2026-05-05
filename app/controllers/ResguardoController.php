@@ -104,6 +104,11 @@ class ResguardoController {
      * Body JSON: { bien_id, usuario_id, observaciones?, fecha_asignacion? }
      */
     public function store() {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'No tiene permisos para crear resguardos'], 403);
+        }
+
         $bodyParams = json_decode(file_get_contents('php://input'), true);
         $data = is_array($bodyParams) ? $bodyParams : (array) $this->app->request()->data;
 
@@ -147,6 +152,11 @@ class ResguardoController {
      * Body JSON: { usuario_id?, observaciones?, fecha_asignacion? }
      */
     public function update(int $id) {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'No tiene permisos para editar resguardos'], 403);
+        }
+
         $data = (array) $this->app->request()->data;
 
         try {
@@ -174,6 +184,11 @@ class ResguardoController {
      * Body JSON: { observaciones? }
      */
     public function darDeBaja(int $id) {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user || !in_array($user->rol, ['secretaria', 'administrador'])) {
+            return $this->app->json(['error' => 'No tiene permisos para dar de baja resguardos'], 403);
+        }
+
         $data = (array) $this->app->request()->data;
 
         try {

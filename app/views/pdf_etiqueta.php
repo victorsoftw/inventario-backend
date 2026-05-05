@@ -6,18 +6,18 @@
     <style>
         @page {
             margin: 0;
-            size: 59mm 29mm;
+            size: 5.9cm 2.9cm;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: Arial, sans-serif;
-            width: 59mm;
-            height: 29mm;
+            width: 5.9cm;
+            height: 2.9cm;
             overflow: hidden;
         }
         .etiqueta {
-            width: 59mm;
-            height: 29mm;
+            width: 5.9cm;
+            height: 2.9cm;
             padding: 1.5mm 2mm;
             display: flex;
             flex-direction: column;

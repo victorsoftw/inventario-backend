@@ -1,135 +1,211 @@
-<?php
-/**
- * Plantilla HTML/CSS para el PDF de Resguardo Individual.
- * Basada en la plantilla oficial: "2. Resguardo Individual 2025.md"
- * Variables esperadas: $usuario, $bienes, $responsableArea, $director
- */
-?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<style>
-    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #111; margin: 0; }
-    .header { text-align: center; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-    .header h1 { font-size: 14pt; margin: 0 0 4px 0; text-transform: uppercase; }
-    .header h2 { font-size: 12pt; margin: 0 0 6px 0; font-weight: normal; }
-    .header p  { font-size: 9pt; margin: 2px 0; color: #444; }
-    h3 { font-size: 11pt; text-transform: uppercase; margin: 15px 0 8px 0; background-color: #eee; padding: 4px; border: 1px solid #ccc; }
-    .grid { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-    .grid td { font-size: 9.5pt; padding: 4px 6px; border: 1px solid #ddd; }
-    .grid .label { font-weight: bold; width: 25%; background-color: #f9f9f9; }
-    table.bienes { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 8.5pt; }
-    table.bienes th { background: #e0e0e0; border: 1px solid #666; padding: 5px; text-align: center; }
-    table.bienes td { border: 1px solid #888; padding: 4px 5px; text-align: center; }
-    table.bienes td.desc { text-align: left; }
-    .firmas { width: 100%; margin-top: 40px; table-layout: fixed; }
-    .firmas td { text-align: center; padding: 6px 10px; font-size: 9pt; vertical-align: top; }
-    .firmas .linea { border-top: 1px solid #000; width: 90%; margin: 40px auto 4px auto; }
-    .footer-note { font-size: 8.5pt; margin-top: 30px; color: #333; text-align: justify; line-height: 1.4; border: 1px solid #ccc; padding: 10px; background-color: #fcfcfc; }
-    .estado-B { color: #27ae60; font-weight: bold; }
-    .estado-R { color: #e67e22; font-weight: bold; }
-    .estado-M { color: #e74c3c; font-weight: bold; }
-    .sello-box { border: 1px dashed #999; height: 60px; width: 100%; margin-top: 10px; }
-</style>
+    <meta charset="UTF-8">
+    <title>Resguardo Individual de Bienes</title>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 10px;
+            margin: 0;
+            padding: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 15px;
+        }
+        th, td {
+            border: 1px solid #000;
+            padding: 4px;
+            text-align: left;
+            vertical-align: middle;
+        }
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+        .bg-gray { background-color: #d9d9d9; font-weight: bold; }
+        .header-table th, .header-table td {
+            border: 1px solid #000;
+            text-align: center;
+        }
+        .logo-container {
+            width: 25%;
+            padding: 5px;
+        }
+        .logo-container img {
+            width: 100%;
+            max-width: 150px;
+        }
+        .title-container {
+            width: 55%;
+            font-weight: bold;
+            font-size: 12px;
+        }
+        .meta-container {
+            width: 20%;
+            font-size: 10px;
+        }
+        .signature-table td {
+            height: 50px;
+            vertical-align: bottom;
+            text-align: center;
+            border: 1px solid #000;
+            width: 50%;
+        }
+        .signature-title {
+            background-color: #d9d9d9;
+            font-weight: bold;
+            height: 20px !important;
+            vertical-align: middle !important;
+        }
+        .footer-text {
+            font-size: 9px;
+            text-align: justify;
+            margin-top: 20px;
+        }
+        .page-break {
+            page-break-after: always;
+        }
+        @page {
+            margin: 1cm;
+        }
+        #footer {
+            position: fixed;
+            bottom: -30px;
+            right: 0px;
+            font-size: 10px;
+        }
+        #footer .page:after {
+            content: counter(page);
+        }
+    </style>
 </head>
 <body>
-<div class="header">
-    <h1>UNIVERSIDAD TECNOLÓGICA DE LA COSTA</h1>
-    <h2>RESGUARDO INDIVIDUAL DE BIENES</h2>
-    <p><strong>Fecha de emisión:</strong> <?= date('d/m/Y') ?> &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Revisión:</strong> Rev. 02</p>
-</div>
+    <div id="footer">
+        <p class="text-right">Página | <span class="page"></span></p>
+    </div>
 
-<h3>Datos del Resguardante</h3>
-<table class="grid">
-<tr>
-    <td class="label">Nombre(s):</td>
-    <td colspan="3"><?= htmlspecialchars(strtoupper(($usuario['nombre'] ?? '') . ' ' . ($usuario['apellidos'] ?? ''))) ?></td>
-    <td class="label">Fecha de elaboración:</td>
-    <td style="text-align: center;">DÍA: <strong><?= date('d') ?></strong> &nbsp; MES: <strong><?= date('m') ?></strong> &nbsp; AÑO: <strong><?= date('Y') ?></strong></td>
-</tr>
-<tr>
-    <td class="label">Dirección:</td>
-    <td colspan="3"><?= htmlspecialchars($usuario['adscripcion_nombre'] ?? 'N/A') ?></td>
-    <td class="label">Departamento o Área:</td>
-    <td><?= htmlspecialchars($usuario['adscripcion_nombre'] ?? 'N/A') ?></td>
-</tr>
-<tr>
-    <td class="label">Puesto:</td>
-    <td colspan="3"><?= htmlspecialchars($usuario['puesto'] ?? 'PROFESOR DE ASIGNATURA') ?></td>
-    <td class="label">No. Adscripción:</td>
-    <td><?= htmlspecialchars($usuario['num_adscripcion'] ?? 'N/A') ?></td>
-</tr>
-<tr>
-    <td class="label">No. Resguardo:</td>
-    <td colspan="3"><?= htmlspecialchars($usuario['num_resguardo'] ?? 'N/A') ?></td>
-    <td class="label">Folio SIIA:</td>
-    <td><?= htmlspecialchars($usuario['folio_siia'] ?? 'N/A') ?></td>
-</tr>
-</table>
+    <!-- ENCABEZADO PRINCIPAL -->
+    <table class="header-table">
+        <tr>
+            <td class="logo-container" rowspan="2">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Universidad_Tecnologica_de_la_Costa_logo.png/600px-Universidad_Tecnologica_de_la_Costa_logo.png" alt="Logo UT">
+            </td>
+            <td class="title-container">
+                UNIVERSIDAD TECNOLÓGICA DE LA COSTA<br>
+                RESGUARDO INDIVIDUAL DE BIENES
+            </td>
+            <td class="meta-container">
+                Fecha de emisión:<br>07/08/2025
+            </td>
+        </tr>
+        <tr>
+            <td class="bg-gray">Sistema de Gestión de la Calidad</td>
+            <td>Rev. 02</td>
+        </tr>
+    </table>
 
-<h3>Relación de Bienes</h3>
-<table class="bienes">
-<thead>
-<tr>
-    <th style="width: 15%;">No. Inventario</th>
-    <th style="width: 25%;">Descripción</th>
-    <th style="width: 12%;">Modelo</th>
-    <th style="width: 12%;">No. Serie</th>
-    <th style="width: 8%;">Costo</th>
-    <th style="width: 8%;">Estado Físico</th>
-    <th style="width: 20%;">Ubicación</th>
-</tr>
-</thead>
-<tbody>
-<?php foreach ($bienes as $b): ?>
-    <?php 
-        $estadoClass = '';
-        $estadoStr   = strtoupper($b['estado'] ?? 'B');
-        if ($estadoStr === 'B' || $estadoStr === 'BUENO' || $estadoStr === 'USABLE') { $estadoClass = 'estado-B'; $estadoStr = 'B'; }
-        elseif ($estadoStr === 'R' || $estadoStr === 'REGULAR') { $estadoClass = 'estado-R'; $estadoStr = 'R'; }
-        else { $estadoClass = 'estado-M'; $estadoStr = 'M'; }
-    ?>
-    <tr>
-        <td><?= htmlspecialchars($b['num_inventario'] ?? '') ?></td>
-        <td class="desc"><?= htmlspecialchars(strtoupper($b['descripcion'] ?? '')) ?></td>
-        <td><?= htmlspecialchars($b['modelo_nombre'] ?? 'N/A') ?></td>
-        <td><?= htmlspecialchars($b['num_serie'] ?? 'S/N') ?></td>
-        <td>$<?= number_format((float)($b['costo'] ?? 0), 2) ?></td>
-        <td class="<?= $estadoClass ?>"><?= $estadoStr ?></td>
-        <td class="desc"><?= htmlspecialchars($b['ubicacion'] ?? $b['espacio_nombre'] ?? 'N/A') ?></td>
-    </tr>
-<?php endforeach; ?>
-</tbody>
-</table>
+    <!-- DATOS DEL RESGUARDANTE -->
+    <table>
+        <tr>
+            <td colspan="4" class="bg-gray text-center">DATOS DEL RESGUARDANTE</td>
+        </tr>
+        <tr>
+            <td colspan="2"><strong>Nombre(s):</strong> (1) <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?></td>
+            <td colspan="2">
+                <strong>Fecha de elaboración:</strong> (2) <?= date('d') ?> / <?= date('m') ?> / <?= date('Y') ?>
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2"><strong>Dirección:</strong> (3) <?= htmlspecialchars($usuario['adscripcion_nombre'] ?? '') ?></td>
+            <td colspan="2"><strong>Departamento o Área:</strong> (4) <?= htmlspecialchars($usuario['departamento'] ?? 'N/A') ?></td>
+        </tr>
+        <tr>
+            <td width="35%"><strong>Puesto:</strong> (5) <?= htmlspecialchars($usuario['puesto']) ?></td>
+            <td width="20%" class="text-center"><strong>No. Adscripción:</strong><br>(6) <?= htmlspecialchars($usuario['num_adscripcion']) ?></td>
+            <td width="25%" class="text-center"><strong>No. Resguardo:</strong><br>(7) <?= htmlspecialchars($usuario['num_resguardo']) ?></td>
+            <td width="20%" class="text-center"><strong>Folio SIIA:</strong><br>(8) <?= htmlspecialchars($usuario['folio_siia']) ?></td>
+        </tr>
+    </table>
 
-<div class="footer-note">
-    <strong>CLÁUSULA DE RESPONSABILIDAD LEGAL:</strong> La presente relación queda estrictamente en responsabilidad del resguardante. Así como también se adquiere el compromiso de que los bienes permanezcan dentro de las instalaciones, salvo previa autorización del jefe inmediato superior. Descrito lo anterior se deslinda a la Universidad de cualquier daño, pérdida o desperfecto que resulte dentro o fuera de la Institución.
-</div>
+    <!-- RELACIÓN DE BIENES -->
+    <table>
+        <thead>
+            <tr>
+                <th colspan="7" class="bg-gray text-center">RELACIÓN DE BIENES</th>
+            </tr>
+            <tr class="bg-gray text-center">
+                <th width="15%">No. inventario<br>(9)</th>
+                <th width="30%">Descripción<br>(10)</th>
+                <th width="12%">Modelo<br>(11)</th>
+                <th width="12%">No. Serie<br>(12)</th>
+                <th width="10%">Costo<br>(13)</th>
+                <th width="8%">Estado<br>físico (14)</th>
+                <th width="13%">Ubicación<br>(15)</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($bienes)): ?>
+            <tr>
+                <td colspan="7" class="text-center">No hay bienes asignados a este resguardo.</td>
+            </tr>
+            <?php else: ?>
+                <?php foreach ($bienes as $bien): ?>
+                <tr>
+                    <td class="text-center"><?= htmlspecialchars($bien['num_inventario']) ?></td>
+                    <td><?= htmlspecialchars($bien['descripcion']) ?></td>
+                    <td class="text-center"><?= htmlspecialchars($bien['modelo_nombre'] ?? 'N/A') ?></td>
+                    <td class="text-center"><?= htmlspecialchars($bien['num_serie'] ?? 'S/N') ?></td>
+                    <td class="text-right">$<?= number_format($bien['costo'] ?? 0, 2) ?></td>
+                    <td class="text-center"><?= htmlspecialchars($bien['estado'] ?? 'B') ?></td>
+                    <td class="text-center"><?= htmlspecialchars($bien['espacio_nombre'] ?? 'N/A') ?></td>
+                </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </tbody>
+    </table>
 
-<table class="firmas">
-<tr>
-    <td>
-        <div class="linea"></div>
-        <strong><?= htmlspecialchars(strtoupper($responsableArea ?? '')) ?></strong><br>
-        Responsable del Departamento o Área
-    </td>
-    <td>
-        <div class="linea"></div>
-        <strong><?= htmlspecialchars(strtoupper(($usuario['nombre'] ?? '') . ' ' . ($usuario['apellidos'] ?? ''))) ?></strong><br>
-        Usuario Responsable
-    </td>
-    <td>
-        <div class="linea"></div>
-        <strong><?= htmlspecialchars(strtoupper($director ?? '')) ?></strong><br>
-        Autoriza - Director(a)
-    </td>
-    <td style="width: 20%;">
-        <div class="sello-box"></div>
-        <div style="margin-top: 5px; font-weight: bold; font-size: 8pt;">Recibe formato - Área de Inventario</div>
-    </td>
-</tr>
-</table>
+    <!-- FIRMAS -->
+    <table class="signature-table">
+        <tr>
+            <td class="signature-title">Responsable del Departamento o área</td>
+            <td class="signature-title">Usuario responsable</td>
+        </tr>
+        <tr>
+            <td>
+                <br><br><br>
+                _______________________________________<br>
+                (16) <?= htmlspecialchars($responsableArea ?? 'Nombre y Firma') ?>
+            </td>
+            <td>
+                <br><br><br>
+                _______________________________________<br>
+                (17) <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?><br>Nombre y Firma
+            </td>
+        </tr>
+        <tr>
+            <td class="signature-title">Autoriza Director(a)</td>
+            <td class="signature-title">Recibe formato Área de Inventario</td>
+        </tr>
+        <tr>
+            <td>
+                <br><br><br>
+                _______________________________________<br>
+                (18) <?= htmlspecialchars($director ?? 'Director General') ?><br>Nombre y Firma
+            </td>
+            <td style="vertical-align: middle; text-align: center; color: #888;">
+                <br><br>
+                [ SELLO DE RECIBIDO ]<br>
+                <br><br>
+            </td>
+        </tr>
+    </table>
 
+    <div class="footer-text">
+        <p>
+            NOTA: El área deberá entregar original al departamento de inventario y copia para su acuse. Será a libre decisión si el área presenta original para su acuse.<br>
+            La presente relación queda estrictamente en responsabilidad del resguardante. Así como también se adquiere el compromiso de que los bienes permanezcan dentro de las instalaciones, salvo previa autorización del jefe inmediato superior. Descrito lo anterior se deslinda a la Universidad de cualquier daño, pérdida o desperfecto que resulte dentro o fuera de la Institución.
+        </p>
+    </div>
 </body>
 </html>

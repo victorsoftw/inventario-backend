@@ -55,10 +55,13 @@ $router->group('/api', function(Router $router) use ($app) {
     }, [ JwtMiddleware::class, AdminMiddleware::class ]);
 
     // MÓDULO 2: GESTIÓN DE USUARIOS
-    // - Admin: Manda a llamar todo (crear, editar a cualquier nivel).
-    // - Secretaria: Se le limita (vía JSONB RBAC en el controller) a crear y editar únicamente "profesores".
+    // Lectura de usuarios (abierta con JWT para que profesores puedan ver lista de receptores)
     $router->group('/usuarios', function() use ($router, $app) {
         $router->get('/obtener', [ new UsuarioController($app), 'index' ]);
+    }, [ JwtMiddleware::class ]);
+
+    // Operaciones de escritura de usuarios (solo admin/secretaria)
+    $router->group('/usuarios', function() use ($router, $app) {
         $router->post('/crear', [ new UsuarioController($app), 'store' ]);
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
@@ -137,12 +140,15 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->delete('/espacios/@id:[0-9]+', [ new EspacioController($app), 'destroy' ]);
     }, [ JwtMiddleware::class, AdminMiddleware::class ]); 
 
-    // - Secretaria: Vincula "responsables_espacio", y ambos pueden consultar
+    // - Lectura de Estructura (Abierta a todos para formularios de préstamos/resguardos)
     $router->group('/estructura', function() use ($router, $app) {
         $router->get('/adscripciones', [ new AdscripcionController($app), 'index' ]);
         $router->get('/edificios', [ new EdificioController($app), 'index' ]);
         $router->get('/espacios', [ new EspacioController($app), 'index' ]);
-        
+    }, [ JwtMiddleware::class ]);
+
+    // - Modificación de Estructura (Solo Admin/Secretaria)
+    $router->group('/estructura', function() use ($router, $app) {
         // Bloque 5 de Secretaria: Asignar responsables de espacio
         $router->post('/espacios/@id:[0-9]+/responsable', [ new EspacioController($app), 'asignarResponsable' ]);
         
@@ -153,6 +159,7 @@ $router->group('/api', function(Router $router) use ($app) {
     // MÓDULO 5: GESTIÓN DE BIENES
     // - Secretaria: Su Bloque 2 (Registro del Día a Día). Etiqueta NFC, códigos QR.
     $router->group('/bienes', function() use ($router, $app) {
+        $router->get('/qr/@num_inventario', [ new BienController($app), 'buscarPorQr' ]); // escáner de QR
         $router->get('', [ new BienController($app), 'index' ]);
         $router->post('', [ new BienController($app), 'store' ]); // crear bien
         $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); // actualizar bien
@@ -224,6 +231,16 @@ $router->group('/api', function(Router $router) use ($app) {
     }, [ JwtMiddleware::class ]);
 
     // FOLIOS SIIA Y ESTRUCTURA IDENTIFICADORES (RF-009)
+    // Lectura abierta para que profesores vean sus propios datos
+    $router->group('/folios-siia', function() use ($router, $app) {
+        $router->get('/usuario/@usuario_id:[0-9]+', [ new FolioSiiaController($app), 'getByUsuario' ]);
+    }, [ JwtMiddleware::class ]);
+
+    $router->group('/identificadores', function() use ($router, $app) {
+        $router->get('/usuario/@usuario_id:[0-9]+', [ new ProfesorIdentificadorController($app), 'getByUsuario' ]);
+    }, [ JwtMiddleware::class ]);
+
+    // Operaciones administrativas
     $router->group('/folios-siia', function() use ($router, $app) {
         $router->get('', [ new FolioSiiaController($app), 'index' ]);
         $router->post('', [ new FolioSiiaController($app), 'store' ]);

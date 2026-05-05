@@ -18,30 +18,41 @@ class UsuarioController {
     }
 
     public function index() {
-    $request = $this->app->request();
-    $query = Usuario::with(['rol', 'foliosSiia', 'identificadores']);
-    
-    if (isset($request->query['rol'])) {
-        $rolParam = $request->query['rol'];
-        if (is_numeric($rolParam)) {
-            $query->where('rol_id', $rolParam);
-        } else {
-            $query->whereHas('rol', function($q) use ($rolParam) {
-                $q->where('nombre', $rolParam);
+        $request = $this->app->request();
+        $query = Usuario::with(['rol', 'foliosSiia', 'identificadores']);
+        
+        $authUser = $request->data->user ?? null;
+
+        // Si es profesor, solo puede ver a otros profesores activos (necesario para selects de préstamos)
+        if ($authUser && $authUser->rol === 'profesor') {
+            $query->whereHas('rol', function($q) {
+                $q->where('nombre', 'profesor');
             });
+            $query->where('activo', true);
+        } else {
+            // Filtros normales para Admin/Secretaria
+            if (isset($request->query['rol'])) {
+                $rolParam = $request->query['rol'];
+                if (is_numeric($rolParam)) {
+                    $query->where('rol_id', $rolParam);
+                } else {
+                    $query->whereHas('rol', function($q) use ($rolParam) {
+                        $q->where('nombre', $rolParam);
+                    });
+                }
+            }
+
+            if (isset($request->query['activo'])) {
+                $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
+            }
         }
+
+        $usuarios = $query->get();
+
+        return $this->app->json([
+            'data' => $usuarios
+        ], 200);
     }
-
-    if (isset($request->query['activo'])) {
-        $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
-    }
-
-    $usuarios = $query->get();
-
-    return $this->app->json([
-        'data' => $usuarios
-    ], 200);
-}
 
 public function store() {
     $request = $this->app->request();

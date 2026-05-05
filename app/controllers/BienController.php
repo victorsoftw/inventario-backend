@@ -521,4 +521,28 @@ class BienController {
             return $this->app->json(['error' => 'Error al subir imagen: ' . $e->getMessage()], 500);
         }
     }
+
+    /**
+     * GET /api/bienes/qr/:num_inventario
+     * Retorna el detalle completo de un bien buscándolo por su código de inventario.
+     * Esta ruta es "pública" dentro del sistema (accedida por el escáner del profesor)
+     * para que puedan identificar de quién es un objeto perdido o ajeno sin listar todo el catálogo.
+     */
+    public function buscarPorQr($num_inventario) {
+        $bien = Bien::with([
+            'articulo.familia.serie',
+            'marca',
+            'modelo',
+            'tipoBien',
+            'espacio.responsable', // Para saber quién está a cargo del salón
+            'edificio.adscripcion',
+            'responsable'          // Para saber a qué usuario pertenece exactamente
+        ])->where('num_inventario', $num_inventario)->first();
+
+        if (!$bien) {
+            return $this->app->json(['error' => 'No se encontró ningún bien con ese número de inventario'], 404);
+        }
+
+        return $this->app->json(['data' => $bien], 200);
+    }
 }
