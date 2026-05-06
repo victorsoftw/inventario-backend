@@ -54,6 +54,84 @@ class UsuarioController {
         ], 200);
     }
 
+
+    /**
+     * GET /api/profesor/mi-perfil
+     * Retorna el perfil completo del usuario logueado, con todos sus datos de identificación.
+     * Diseñado para autocompletar el formulario de préstamo (sección "Prestador").
+     * Solo requiere el token JWT — no necesita ningún parámetro extra.
+     *
+     * NOTA: folio_siia devuelve el TEXTO del folio (ej. "SIIA-2025-030"), nunca un ID numérico.
+     */
+    public function miPerfil() {
+        $authUser = $this->app->request()->data->user ?? null;
+
+        if (!$authUser) {
+            return $this->app->json(['error' => 'No autenticado'], 401);
+        }
+
+        $userId = (int) $authUser->user_id;
+
+        // 1. Datos base del usuario
+        $usuario = Usuario::with('rol')->find($userId);
+        if (!$usuario) {
+            return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+        }
+
+        // 2. Identificador del profesor (JOIN explícito con adscripcion)
+        $identificador = ProfesorIdentificador::with('adscripcion')
+            ->where('usuario_id', $userId)
+            ->first();
+
+        // 3. Folio SIIA — búsqueda directa en folios_siia usando el FK del identificador
+        //    Si no hay FK directo, buscar por usuario_id como fallback
+        $folioTexto = null;
+        if ($identificador && $identificador->folio_siia_id) {
+            $folioRec = FolioSiia::find($identificador->folio_siia_id);
+            $folioTexto = $folioRec ? $folioRec->folio : null;
+        }
+        if (!$folioTexto) {
+            // Fallback: buscar cualquier folio activo vinculado al usuario
+            $folioRec = FolioSiia::where('usuario_id', $userId)
+                ->where('activo', true)
+                ->first();
+            $folioTexto = $folioRec ? $folioRec->folio : null;
+        }
+
+        // 4. Espacios propios (laboratorios / aulas donde es responsable activo)
+        $espacios = \app\models\Espacio::with('edificio')
+            ->where('activo', true)
+            ->whereHas('usuariosResponsables', function($q) use ($userId) {
+                $q->where('responsables_espacio.usuario_id', $userId)
+                  ->where('responsables_espacio.activo', true);
+            })
+            ->get();
+
+        return $this->app->json([
+            'data' => [
+                'id'                 => $usuario->id,
+                'nombre'             => $usuario->nombre,
+                'apellidos'          => $usuario->apellidos,
+                'email'              => $usuario->email,
+                'puesto'             => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
+                // Texto completo del folio (ej. "SIIA-2025-030"), nunca un ID
+                'folio_siia'         => $folioTexto,
+                // Número de empleado del identificador
+                'num_empleado'       => $identificador ? $identificador->num_profesor : null,
+                // Adscripción del identificador
+                'adscripcion_id'     => $identificador ? $identificador->adscripcion_id : null,
+                'adscripcion_nombre' => ($identificador && $identificador->adscripcion)
+                                            ? $identificador->adscripcion->descripcion
+                                            : null,
+                'adscripcion_clave'  => ($identificador && $identificador->adscripcion)
+                                            ? $identificador->adscripcion->clave
+                                            : null,
+                'espacios_propios'   => $espacios,
+            ]
+        ], 200);
+    }
+
+
 public function store() {
     $request = $this->app->request();
     $data = json_decode($request->getBody(), true) ?? $request->data->getData();

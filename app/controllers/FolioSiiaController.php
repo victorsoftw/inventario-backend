@@ -19,8 +19,15 @@ class FolioSiiaController {
         $user = $this->app->request()->data->user ?? null;
 
         // Seguridad: Si es profesor, solo puede ver sus propios folios
-        if ($user && $user->rol === 'profesor' && $user->user_id != $usuario_id) {
-            return $this->app->json(['error' => 'No tienes permisos para ver los folios de otro usuario'], 403);
+        if ($user && $user->rol === 'profesor' && (int)$user->user_id !== (int)$usuario_id) {
+            return $this->app->json([
+                'error' => 'No tienes permisos para ver los folios de otro usuario',
+                'debug' => [
+                    'token_user_id' => $user->user_id ?? 'null',
+                    'requested_id' => $usuario_id,
+                    'rol' => $user->rol
+                ]
+            ], 403);
         }
 
         $folios = FolioSiia::where('usuario_id', $usuario_id)->get();

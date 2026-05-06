@@ -63,14 +63,36 @@ class PrestamoController {
         // FASE 1: Seguridad y Bloqueo por Rol
         if ($user && $user->rol === 'profesor') {
             // Un profesor SOLO puede prestar sus propios bienes a otros profesores
-            $data['solicitante_id'] = $user->user_id; // Forzar que él sea el solicitante
-            $data['destino_externo'] = false;         // No puede hacer préstamos externos
-            $data['tipo_prestamo'] = 'interno';       // Forzar tipo interno
+            $data['solicitante_id']  = $user->user_id;   // Forzar que él sea el solicitante
+            $data['destino_externo'] = false;             // No puede hacer préstamos externos
+            // DB solo acepta: 'administrativo' | 'entre_profesores'
+            $data['tipo_prestamo']   = 'entre_profesores';
         } else {
             // Auto-asignar solicitante_id si viene vacío para Secretaria/Admin
             if (empty($data['solicitante_id']) && $user) {
                 $data['solicitante_id'] = $user->user_id;
             }
+            // Normalizar tipo_prestamo: solo permite 'administrativo' | 'entre_profesores'
+            if (!in_array($data['tipo_prestamo'] ?? '', ['administrativo', 'entre_profesores'])) {
+                $data['tipo_prestamo'] = 'administrativo';
+            }
+        }
+
+        // Normalizar motivo_movimiento contra el CHECK de la BD
+        // DB acepta: 'prestamo' | 'cambio_usuario' | 'revision' | 'reparacion' | 'otro'
+        $motivoMap = [
+            'prestamo'       => 'prestamo',
+            'cambio_usuario' => 'cambio_usuario',
+            'revision'       => 'revision',
+            'revisión'       => 'revision',
+            'reparacion'     => 'reparacion',
+            'reparación'     => 'reparacion',
+            'otro'           => 'otro',
+            'otros'          => 'otro',
+        ];
+        if (!empty($data['motivo_movimiento'])) {
+            $clave = strtolower(trim($data['motivo_movimiento']));
+            $data['motivo_movimiento'] = $motivoMap[$clave] ?? 'prestamo';
         }
 
         // RF-036A / RF-062A: Validaciones básicas
@@ -97,17 +119,42 @@ class PrestamoController {
 
         // Extraer los IDs y condiciones de los bienes
         $bienesParsed = [];
+        $numInventariosToLookup = [];
         $bienesRaw = is_array($data['bienes']) ? $data['bienes'] : [];
+
         foreach ($bienesRaw as $b) {
+            $identifier = null;
+            $condicion = 'usable';
+
             if (is_array($b) && isset($b['bien_id'])) {
-                $bienesParsed[$b['bien_id']] = $b['condicion_salida'] ?? 'usable';
-            } elseif (is_numeric($b)) {
-                $bienesParsed[$b] = 'usable';
+                $identifier = $b['bien_id'];
+                $condicion = $b['condicion_salida'] ?? 'usable';
+            } elseif (is_numeric($b) || is_string($b)) {
+                $identifier = $b;
+            }
+
+            if ($identifier !== null) {
+                // Si mandaron el código de barras (ej. 020483740922222) en lugar del ID de base de datos
+                if (is_numeric($identifier) && $identifier > 2147483647) {
+                    $numInventariosToLookup[$identifier] = $condicion;
+                } else {
+                    // Es un ID normal
+                    $bienesParsed[(int)$identifier] = $condicion;
+                }
+            }
+        }
+
+        // Buscar los IDs reales de los códigos de barras que enviaron
+        if (!empty($numInventariosToLookup)) {
+            $bienesEncontrados = Bien::whereIn('num_inventario', array_keys($numInventariosToLookup))->get();
+            foreach ($bienesEncontrados as $bien) {
+                $condicion = $numInventariosToLookup[$bien->num_inventario] ?? 'usable';
+                $bienesParsed[$bien->id] = $condicion;
             }
         }
 
         if (empty($bienesParsed)) {
-            return $this->app->json(['error' => 'Debes incluir al menos un bien_id válido en el préstamo'], 400);
+            return $this->app->json(['error' => 'Debes incluir al menos un bien_id válido o num_inventario en el préstamo'], 400);
         }
 
         // FASE 3: Validar propiedad de los bienes para Profesores

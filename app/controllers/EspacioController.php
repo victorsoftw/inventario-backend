@@ -17,7 +17,10 @@ class EspacioController {
     /**
      * Lista todos los espacios activos.
      * Para formularios de préstamos/resguardos (cualquier rol autenticado).
-     * Filtros opcionales: edificio_id, tipo, activo, mi_usuario_id
+     * Filtros opcionales: edificio_id, tipo, activo
+     * Filtro de usuario: responsable_id  (o mi_usuario_id, ambos aceptados)
+     *   Ejemplo: GET /api/estructura/espacios?responsable_id=20
+     *   Retorna solo los espacios donde ese usuario es responsable activo.
      */
     public function index() {
         $request = $this->app->request();
@@ -37,9 +40,10 @@ class EspacioController {
             $query->where('activo', true);
         }
 
-        // Filtro opcional: retornar solo los espacios de un usuario específico
-        if (!empty($request->query['mi_usuario_id'])) {
-            $userId = (int) $request->query['mi_usuario_id'];
+        // Filtro por responsable: acepta 'responsable_id' o 'mi_usuario_id' (compatibilidad)
+        $filtroUsuario = $request->query['responsable_id'] ?? $request->query['mi_usuario_id'] ?? null;
+        if (!empty($filtroUsuario)) {
+            $userId = (int) $filtroUsuario;
             $query->whereHas('usuariosResponsables', function($q) use ($userId) {
                 $q->where('responsables_espacio.usuario_id', $userId)
                   ->where('responsables_espacio.activo', true);

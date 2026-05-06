@@ -295,6 +295,50 @@ class BienController {
     }
 
     /**
+     * DELETE /api/bienes/{id}
+     * Elimina un bien del sistema.
+     * Usa soft-delete: marca como inactivo y dado_de_baja=true para conservar
+     * el historial de préstamos y auditoría. Solo Admin/Secretaria pueden usarlo.
+     *
+     * Si el bien tiene préstamos activos, rechaza la eliminación.
+     */
+    public function destroy($id) {
+        $bien = Bien::find($id);
+        if (!$bien) {
+            return $this->app->json(['error' => 'Bien no encontrado'], 404);
+        }
+
+        // Verificar que no tenga préstamos activos
+        $prestamosActivos = \Illuminate\Database\Capsule\Manager::table('prestamo_bienes')
+            ->join('prestamos', 'prestamos.id', '=', 'prestamo_bienes.prestamo_id')
+            ->where('prestamo_bienes.bien_id', $id)
+            ->whereIn('prestamos.estado', ['pendiente', 'activo'])
+            ->count();
+
+        if ($prestamosActivos > 0) {
+            return $this->app->json([
+                'error' => 'No se puede eliminar: el bien tiene préstamos pendientes o activos. Ciérralos primero.'
+            ], 409);
+        }
+
+        try {
+            // Soft delete: desactivar sin borrar físicamente
+            $bien->activo       = false;
+            $bien->dado_de_baja = true;
+            $bien->save();
+
+            return $this->app->json([
+                'message'        => 'Bien eliminado correctamente',
+                'id'             => $bien->id,
+                'num_inventario' => $bien->num_inventario,
+            ], 200);
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al eliminar bien: ' . $e->getMessage()], 500);
+        }
+    }
+
+
+    /**
      * RF-031: Cambiar estado del bien (usable / obsoleto / baja / sin_usar / necesita_cambio)
      */
     public function cambiarEstado($id) {

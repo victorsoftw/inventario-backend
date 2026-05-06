@@ -163,6 +163,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('', [ new BienController($app), 'index' ]);
         $router->post('', [ new BienController($app), 'store' ]); // crear bien
         $router->put('/@id:[0-9]+', [ new BienController($app), 'update' ]); // actualizar bien
+        $router->delete('/@id:[0-9]+', [ new BienController($app), 'destroy' ]); // eliminar (soft-delete)
         $router->patch('/@id:[0-9]+/estado', [ new BienController($app), 'cambiarEstado' ]); // cambiar estado
 
         // --- ETIQUETAS (PDF 59×29mm para impresora de etiquetas) ---
@@ -231,29 +232,32 @@ $router->group('/api', function(Router $router) use ($app) {
     }, [ JwtMiddleware::class ]);
 
     // FOLIOS SIIA Y ESTRUCTURA IDENTIFICADORES (RF-009)
-    // Lectura abierta para que profesores vean sus propios datos
+    // Agrupamos por prefijo para evitar conflictos de middleware y asegurar orden de ejecución
     $router->group('/folios-siia', function() use ($router, $app) {
+        // 1. Ruta de lectura para Profesores (Seguridad dentro del controlador)
         $router->get('/usuario/@usuario_id:[0-9]+', [ new FolioSiiaController($app), 'getByUsuario' ]);
+
+        // 2. Rutas administrativas (Solo Secretaria/Admin)
+        $router->group('', function() use ($router, $app) {
+            $router->get('', [ new FolioSiiaController($app), 'index' ]);
+            $router->post('', [ new FolioSiiaController($app), 'store' ]);
+            $router->put('/@id:[0-9]+', [ new FolioSiiaController($app), 'update' ]);
+            $router->delete('/@id:[0-9]+', [ new FolioSiiaController($app), 'destroy' ]);
+        }, [ AdminOrSecretariaMiddleware::class ]);
     }, [ JwtMiddleware::class ]);
 
     $router->group('/identificadores', function() use ($router, $app) {
+        // 1. Ruta de lectura para Profesores (Seguridad dentro del controlador)
         $router->get('/usuario/@usuario_id:[0-9]+', [ new ProfesorIdentificadorController($app), 'getByUsuario' ]);
+
+        // 2. Rutas administrativas (Solo Secretaria/Admin)
+        $router->group('', function() use ($router, $app) {
+            $router->get('', [ new ProfesorIdentificadorController($app), 'index' ]);
+            $router->post('', [ new ProfesorIdentificadorController($app), 'store' ]);
+            $router->put('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'update' ]);
+            $router->delete('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'destroy' ]);
+        }, [ AdminOrSecretariaMiddleware::class ]);
     }, [ JwtMiddleware::class ]);
-
-    // Operaciones administrativas
-    $router->group('/folios-siia', function() use ($router, $app) {
-        $router->get('', [ new FolioSiiaController($app), 'index' ]);
-        $router->post('', [ new FolioSiiaController($app), 'store' ]);
-        $router->put('/@id:[0-9]+', [ new FolioSiiaController($app), 'update' ]);
-        $router->delete('/@id:[0-9]+', [ new FolioSiiaController($app), 'destroy' ]);
-    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
-
-    $router->group('/identificadores', function() use ($router, $app) {
-        $router->get('', [ new ProfesorIdentificadorController($app), 'index' ]);
-        $router->post('', [ new ProfesorIdentificadorController($app), 'store' ]);
-        $router->put('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'update' ]);
-        $router->delete('/@id:[0-9]+', [ new ProfesorIdentificadorController($app), 'destroy' ]);
-    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
 
     // MÓDULO 10: AUDITORÍA (RF-045A)
     // - Admin: Puede mirar el historial completo (solo lectura).
@@ -267,6 +271,9 @@ $router->group('/api', function(Router $router) use ($app) {
     // Estas rutas mapean las características de operacion del Profesor 
     // y apuntan a los módulos base pero envueltos en su propio prefijo para testear más fácil.
     $router->group('/profesor', function() use ($router, $app) {
+        // Mi Perfil Completo: Datos del profesor logueado para autocompletar formularios
+        $router->get('/mi-perfil', [ new UsuarioController($app), 'miPerfil' ]);
+
         // Módulo 4: Consulta Responsables Espacio (Ve sus laboratorios asignados)
         $router->get('/mis-espacios', [ new EspacioController($app), 'index' ]);
         
