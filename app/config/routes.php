@@ -5,6 +5,8 @@ use app\controllers\UsuarioController;
 use app\controllers\CatalogoController;
 use app\controllers\MarcaModeloController;
 use app\controllers\AdscripcionController;
+use app\controllers\DireccionDepartamentoController;
+use app\controllers\CarreraController;
 use app\controllers\EdificioController;
 use app\controllers\EspacioController;
 use app\controllers\BienController;
@@ -66,6 +68,9 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        // Asignar y obtener edificios de usuarios administrativos (director/secretaria)
+        $router->get('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'obtenerEdificios' ]);
+        $router->post('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'asignarEdificios' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);    
 
     // MÓDULO 2.5: GESTIÓN DE FOLIOS SÍIA
@@ -131,6 +136,14 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'update' ]);
         $router->delete('/adscripciones/@id:[0-9]+', [ new AdscripcionController($app), 'destroy' ]);
 
+        $router->post('/direcciones-departamentos', [ new DireccionDepartamentoController($app), 'store' ]);
+        $router->put('/direcciones-departamentos/@id:[0-9]+', [ new DireccionDepartamentoController($app), 'update' ]);
+        $router->delete('/direcciones-departamentos/@id:[0-9]+', [ new DireccionDepartamentoController($app), 'destroy' ]);
+
+        $router->post('/carreras', [ new CarreraController($app), 'store' ]);
+        $router->put('/carreras/@id:[0-9]+', [ new CarreraController($app), 'update' ]);
+        $router->delete('/carreras/@id:[0-9]+', [ new CarreraController($app), 'destroy' ]);
+
         $router->post('/edificios', [ new EdificioController($app), 'store' ]);
         $router->put('/edificios/@id:[0-9]+', [ new EdificioController($app), 'update' ]);
         $router->delete('/edificios/@id:[0-9]+', [ new EdificioController($app), 'destroy' ]);
@@ -143,6 +156,8 @@ $router->group('/api', function(Router $router) use ($app) {
     // - Lectura de Estructura (Abierta a todos para formularios de préstamos/resguardos)
     $router->group('/estructura', function() use ($router, $app) {
         $router->get('/adscripciones', [ new AdscripcionController($app), 'index' ]);
+        $router->get('/direcciones-departamentos', [ new DireccionDepartamentoController($app), 'index' ]);
+        $router->get('/carreras', [ new CarreraController($app), 'index' ]);
         $router->get('/edificios', [ new EdificioController($app), 'index' ]);
         $router->get('/espacios', [ new EspacioController($app), 'index' ]);
     }, [ JwtMiddleware::class ]);

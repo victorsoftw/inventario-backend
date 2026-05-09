@@ -404,4 +404,51 @@ public function changePassword($id) {
     }
 }
 
+    public function obtenerEdificios($id) {
+        $usuario = Usuario::with('edificios')->find($id);
+        if (!$usuario) {
+            return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+        }
+
+        return $this->app->json([
+            'data' => $usuario->edificios
+        ], 200);
+    }
+
+    public function asignarEdificios($id) {
+        $request = $this->app->request();
+        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+
+        $usuario = Usuario::with('rol')->find($id);
+        if (!$usuario) {
+            return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+        }
+
+        if (!isset($data['edificios']) || !is_array($data['edificios'])) {
+            return $this->app->json(['error' => 'Se requiere un arreglo de edificios'], 400);
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $syncData = array_fill_keys($data['edificios'], ['activo' => true]);
+            $usuario->edificios()->sync($syncData);
+
+            DB::commit();
+
+            $usuario->load('edificios');
+
+            return $this->app->json([
+                'message' => 'Edificios asignados correctamente',
+                'data' => $usuario->edificios
+            ], 200);
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return $this->app->json([
+                'error' => 'Error al asignar edificios: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
 }

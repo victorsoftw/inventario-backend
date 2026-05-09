@@ -86,15 +86,37 @@ CREATE TABLE adscripciones (
     fecha_hora_registro   TIMESTAMPTZ     DEFAULT NOW()
 );
 
-CREATE TABLE edificios (
+-- CAMBIO v8.0: Entidades normalizadas de nivel 2
+CREATE TABLE direcciones_departamentos (
     id                  SERIAL          PRIMARY KEY,
-    nombre              VARCHAR(100)    NOT NULL,
-    clave               VARCHAR(20)     UNIQUE,
-    direccion           TEXT,
-    adscripcion_id      INTEGER         REFERENCES adscripciones(id),
-    num_adscripcion     VARCHAR(8),     -- referencia rápida en texto plano
+    adscripcion_id      INTEGER         NOT NULL REFERENCES adscripciones(id),
+    nombre              VARCHAR(150)    NOT NULL,
+    clave_corta         VARCHAR(20),    -- ej: 'DCA', 'DN', 'RECTO'
     activo              BOOLEAN         DEFAULT TRUE,
     fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW()
+);
+
+-- CAMBIO v8.0: Entidades normalizadas de nivel 3
+CREATE TABLE carreras (
+    id                          SERIAL          PRIMARY KEY,
+    direccion_departamento_id   INTEGER         NOT NULL REFERENCES direcciones_departamentos(id),
+    adscripcion_id              INTEGER         NOT NULL REFERENCES adscripciones(id),
+    nombre                      VARCHAR(150)    NOT NULL,
+    clave_corta                 VARCHAR(20),    -- ej: 'ACU', 'PAB', 'TA'
+    activo                      BOOLEAN         DEFAULT TRUE,
+    fecha_hora_registro         TIMESTAMPTZ     DEFAULT NOW()
+);
+
+CREATE TABLE edificios (
+    id                          SERIAL          PRIMARY KEY,
+    nombre                      VARCHAR(100)    NOT NULL,
+    clave                       VARCHAR(20)     UNIQUE,
+    direccion                   TEXT,
+    direccion_departamento_id   INTEGER         REFERENCES direcciones_departamentos(id),
+    adscripcion_id              INTEGER         REFERENCES adscripciones(id),
+    num_adscripcion             VARCHAR(8),     -- referencia rápida en texto plano
+    activo                      BOOLEAN         DEFAULT TRUE,
+    fecha_hora_registro         TIMESTAMPTZ     DEFAULT NOW()
 );
 
 CREATE TABLE espacios (
@@ -150,6 +172,18 @@ CREATE TABLE responsables_espacio (
     fecha_fin           DATE,
     activo              BOOLEAN         DEFAULT TRUE,
     fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW()
+);
+
+-- CAMBIO v8.0: Tabla intermedia para asignar uno o más edificios a
+-- usuarios con roles administrativos (ej. director, secretaria) 
+-- para restringir su alcance/visibilidad.
+CREATE TABLE usuarios_edificios (
+    id                  SERIAL          PRIMARY KEY,
+    usuario_id          INTEGER         NOT NULL REFERENCES usuarios(id),
+    edificio_id         INTEGER         NOT NULL REFERENCES edificios(id),
+    activo              BOOLEAN         DEFAULT TRUE,
+    fecha_hora_registro TIMESTAMPTZ     DEFAULT NOW(),
+    UNIQUE (usuario_id, edificio_id)
 );
 
 -- =============================================================================
@@ -412,7 +446,13 @@ CREATE INDEX idx_notificaciones_destinatario ON notificaciones(destinatario_id);
 CREATE INDEX idx_notificaciones_leida        ON notificaciones(leida);
 CREATE INDEX idx_responsables_espacio_usuario ON responsables_espacio(usuario_id);
 CREATE INDEX idx_responsables_espacio_espacio ON responsables_espacio(espacio_id);
+CREATE INDEX idx_usuarios_edificios_usuario  ON usuarios_edificios(usuario_id);
+CREATE INDEX idx_usuarios_edificios_edificio ON usuarios_edificios(edificio_id);
 CREATE INDEX idx_adscripciones_clave         ON adscripciones(clave);
+CREATE INDEX idx_direcciones_adscripcion_id  ON direcciones_departamentos(adscripcion_id);
+CREATE INDEX idx_carreras_direccion_id       ON carreras(direccion_departamento_id);
+CREATE INDEX idx_carreras_adscripcion_id     ON carreras(adscripcion_id);
+CREATE INDEX idx_edificios_direccion_id      ON edificios(direccion_departamento_id);
 -- NUEVOS v4.0
 CREATE INDEX idx_profesor_identificadores_usuario  ON profesor_identificadores(usuario_id);
 CREATE INDEX idx_profesor_identificadores_contexto ON profesor_identificadores(contexto);

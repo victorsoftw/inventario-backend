@@ -13,6 +13,7 @@ class Edificio extends BaseModel {
         'nombre',
         'clave',
         'direccion',
+        'direccion_departamento_id',
         'adscripcion_id',
         'num_adscripcion',
         'activo'
@@ -28,5 +29,9 @@ class Edificio extends BaseModel {
 
     public function adscripcion() {
         return $this->belongsTo(Adscripcion::class, 'adscripcion_id');
+    }
+
+    public function direccionDepartamento() {
+        return $this->belongsTo(DireccionDepartamento::class, 'direccion_departamento_id');
     }
 }
