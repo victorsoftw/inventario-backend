@@ -24,35 +24,77 @@ class ExcelService {
             $spreadsheet = new Spreadsheet();
             $sheet = $spreadsheet->getActiveSheet();
             
-            // Max 31 chars for Excel sheet names
             $sheet->setTitle(substr($title, 0, 31));
 
-            // Escribir headers en la fila 1
+            // ESTILO INSTITUCIONAL
+            // 1. Agregar Logo
+            $logoPath = __DIR__ . '/../../public/logo-ut.png';
+            if (file_exists($logoPath)) {
+                $drawing = new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing();
+                $drawing->setName('Logo UT');
+                $drawing->setDescription('Logo UT');
+                $drawing->setPath($logoPath);
+                $drawing->setCoordinates('A1');
+                $drawing->setHeight(60); // Ajustar altura del logo
+                $drawing->setWorksheet($sheet);
+            }
+
+            // 2. Títulos y Fechas
+            $sheet->setCellValue('C1', 'UNIVERSIDAD TECNOLÓGICA DE LA COSTA');
+            $sheet->getStyle('C1')->getFont()->setBold(true)->setSize(14);
+            
+            $sheet->setCellValue('C2', mb_strtoupper($title));
+            $sheet->getStyle('C2')->getFont()->setBold(true)->setSize(12);
+            
+            $sheet->setCellValue('C3', 'Fecha de generación: ' . date('d/m/Y H:i'));
+            $sheet->getStyle('C3')->getFont()->setItalic(true);
+
+            // Ajustamos la altura de las primeras filas para el logo
+            $sheet->getRowDimension(1)->setRowHeight(20);
+            $sheet->getRowDimension(2)->setRowHeight(20);
+            $sheet->getRowDimension(3)->setRowHeight(20);
+            $sheet->getRowDimension(4)->setRowHeight(15); // Espacio
+
+            // 3. Escribir headers en la fila 5
+            $startRow = 5;
             $col = 'A';
             foreach ($headers as $header) {
-                $sheet->setCellValue($col . '1', $header);
-                $sheet->getStyle($col . '1')->getFont()->setBold(true);
+                $sheet->setCellValue($col . $startRow, $header);
+                // Estilo del encabezado de tabla (Fondo verde UT, texto blanco)
+                $style = $sheet->getStyle($col . $startRow);
+                $style->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
+                $style->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                      ->getStartColor()->setARGB('FF006633'); // Verde UT aproximado
+                
+                // Bordes
+                $style->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+                
                 $col++;
             }
 
-            // Escribir datos a partir de la fila 2
-            $row = 2;
+            // 4. Escribir datos a partir de la fila 6
+            $row = $startRow + 1;
             foreach ($data as $record) {
                 $col = 'A';
                 foreach ($record as $value) {
                     $sheet->setCellValueExplicit($col . $row, $value ?? '', DataType::TYPE_STRING);
+                    // Bordes ligeros para los datos
+                    $sheet->getStyle($col . $row)->getBorders()->getAllBorders()
+                          ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
                     $col++;
                 }
                 $row++;
             }
 
-            // Auto-ajustar las columnas
+            // 5. Auto-ajustar las columnas
             $lastCol = $sheet->getHighestColumn();
-            // Truco en iteradores ascii A..Z
             for ($c = 'A'; $c !== $lastCol; $c++) {
                 $sheet->getColumnDimension($c)->setAutoSize(true);
             }
             $sheet->getColumnDimension($lastCol)->setAutoSize(true);
+
+            // Centrar el texto de los encabezados generales si es necesario
+            $sheet->getStyle("A1:{$lastCol}3")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT);
 
             $writer = new Xlsx($spreadsheet);
             

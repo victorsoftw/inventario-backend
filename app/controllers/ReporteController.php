@@ -344,4 +344,62 @@ class ReporteController {
             'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
         ], 200);
     }
+    // ----------------------------------------------------------------
+    // REPORTES EXCEL DIRECTOR
+    // GET /api/reportes/director/prestamos-excel
+    // ----------------------------------------------------------------
+    public function historialPrestamosExcel() {
+        $prestamos = Prestamo::with(['solicitante', 'receptor'])->orderBy('fecha_solicitud', 'desc')->get();
+        
+        $headers = ['Folio', 'Fecha Solicitud', 'Solicitante', 'Receptor', 'Estado', 'Motivo', 'Fecha Est. Devolución'];
+        $rows = $prestamos->map(fn($p) => [
+            $p->folio,
+            $p->fecha_solicitud,
+            ($p->solicitante->nombre ?? '') . ' ' . ($p->solicitante->apellidos ?? ''),
+            ($p->receptor->nombre ?? 'N/A') . ' ' . ($p->receptor->apellidos ?? ''),
+            $p->estado,
+            $p->motivo_movimiento,
+            $p->fecha_devolucion_est
+        ])->toArray();
+
+        $excel = new ExcelService();
+        $xlsPath = $excel->generateTable($headers, $rows, "Historial de Préstamos", "historial_prestamos");
+        $driveLink = $this->subirADrive($xlsPath, "Historial_Prestamos_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        return $this->app->json([
+            'message' => 'Reporte Excel de Historial de Préstamos generado',
+            'drive_link' => $driveLink
+        ], 200);
+    }
+
+    // ----------------------------------------------------------------
+    // GET /api/reportes/director/inventario-excel
+    // ----------------------------------------------------------------
+    public function inventarioGeneralExcel() {
+        $bienes = Bien::with(['modelo', 'marca', 'espacio', 'responsable'])
+                      ->where('dado_de_baja', false)
+                      ->get();
+
+        $headers = ['No. Inventario', 'Descripción', 'Marca', 'Modelo', 'No. Serie', 'Costo', 'Estado Físico', 'Ubicación', 'Responsable'];
+        $rows = $bienes->map(fn($b) => [
+            $b->num_inventario,
+            $b->descripcion,
+            $b->marca->nombre ?? 'N/A',
+            $b->modelo->nombre ?? 'N/A',
+            $b->num_serie ?? 'S/N',
+            number_format((float)($b->costo ?? 0), 2),
+            $b->estado_fisico_oficial ?? $b->estado,
+            $b->espacio->nombre ?? 'N/A',
+            ($b->responsable->nombre ?? '') . ' ' . ($b->responsable->apellidos ?? '')
+        ])->toArray();
+
+        $excel = new ExcelService();
+        $xlsPath = $excel->generateTable($headers, $rows, "Reporte de Inventario General", "inventario_general");
+        $driveLink = $this->subirADrive($xlsPath, "Inventario_General_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        return $this->app->json([
+            'message' => 'Reporte Excel de Inventario generado',
+            'drive_link' => $driveLink
+        ], 200);
+    }
 }

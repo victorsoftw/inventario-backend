@@ -86,10 +86,16 @@
     </div>
 
     <!-- ENCABEZADO PRINCIPAL -->
+    <?php 
+        $logoPath = __DIR__ . '/../../public/logo-ut.png';
+        $logoSrc = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : '';
+    ?>
     <table class="header-table">
         <tr>
             <td class="logo-container" rowspan="2">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Universidad_Tecnologica_de_la_Costa_logo.png/600px-Universidad_Tecnologica_de_la_Costa_logo.png" alt="Logo UT">
+                <?php if ($logoSrc): ?>
+                    <img src="<?= $logoSrc ?>" alt="Logo UT">
+                <?php endif; ?>
             </td>
             <td class="title-container">
                 UNIVERSIDAD TECNOLÓGICA DE LA COSTA<br>
@@ -112,8 +118,15 @@
         </tr>
         <tr>
             <td colspan="2"><strong>Nombre(s):</strong> (1) <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?></td>
-            <td colspan="2">
-                <strong>Fecha de elaboración:</strong> (2) <?= date('d') ?> / <?= date('m') ?> / <?= date('Y') ?>
+            <td colspan="2" style="padding: 0;">
+                <table style="width: 100%; border: none; margin: 0; padding: 0;">
+                    <tr>
+                        <td style="border: none; width: 50%;"><strong>Fecha de<br>elaboración:</strong></td>
+                        <td style="border-top: none; border-bottom: none; border-left: 1px solid #000; border-right: none; width: 16.6%; text-align: center;"><?= date('d') ?></td>
+                        <td style="border-top: none; border-bottom: none; border-left: 1px solid #000; border-right: none; width: 16.6%; text-align: center;"><?= date('m') ?></td>
+                        <td style="border-top: none; border-bottom: none; border-left: 1px solid #000; border-right: none; width: 16.6%; text-align: center;"><?= date('y') ?></td>
+                    </tr>
+                </table>
             </td>
         </tr>
         <tr>
@@ -166,44 +179,37 @@
     </table>
 
     <!-- FIRMAS -->
-    <table class="signature-table">
-        <tr>
-            <td class="signature-title">Responsable del Departamento o área</td>
-            <td class="signature-title">Usuario responsable</td>
-        </tr>
-        <tr>
-            <td>
-                <br><br><br>
+    <table class="signature-table" style="border: none; margin-top: 30px;">
+        <tr style="border: none;">
+            <td style="border: none; vertical-align: top;">
+                <strong>Responsable del Departamento o área</strong><br><br><br>
+                <?= htmlspecialchars($responsableArea ?? '') ?><br>
                 _______________________________________<br>
-                (16) <?= htmlspecialchars($responsableArea ?? 'Nombre y Firma') ?>
+                Nombre y Firma
             </td>
-            <td>
-                <br><br><br>
+            <td style="border: none; vertical-align: top;">
+                <strong>Usuario responsable</strong><br><br><br>
+                <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?><br>
                 _______________________________________<br>
-                (17) <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?><br>Nombre y Firma
+                Nombre y Firma
             </td>
         </tr>
-        <tr>
-            <td class="signature-title">Autoriza Director(a)</td>
-            <td class="signature-title">Recibe formato Área de Inventario</td>
-        </tr>
-        <tr>
-            <td>
-                <br><br><br>
+        <tr style="border: none;">
+            <td style="border: none; vertical-align: bottom; padding-top: 40px;">
+                <strong>Autoriza<br>Director(a)</strong><br><br><br>
+                <?= htmlspecialchars($director ?? '') ?><br>
                 _______________________________________<br>
-                (18) <?= htmlspecialchars($director ?? 'Director General') ?><br>Nombre y Firma
+                Nombre y Firma
             </td>
-            <td style="vertical-align: middle; text-align: center; color: #888;">
-                <br><br>
-                [ SELLO DE RECIBIDO ]<br>
-                <br><br>
+            <td style="border: none; vertical-align: bottom; padding-top: 40px;">
+                <strong>Recibe formato<br>Área de Inventario</strong><br><br>
+                <div style="border: 1px solid #000; height: 80px; width: 80%; margin: 0 auto;"></div>
             </td>
         </tr>
     </table>
 
     <div class="footer-text">
         <p>
-            NOTA: El área deberá entregar original al departamento de inventario y copia para su acuse. Será a libre decisión si el área presenta original para su acuse.<br>
             La presente relación queda estrictamente en responsabilidad del resguardante. Así como también se adquiere el compromiso de que los bienes permanezcan dentro de las instalaciones, salvo previa autorización del jefe inmediato superior. Descrito lo anterior se deslinda a la Universidad de cualquier daño, pérdida o desperfecto que resulte dentro o fuera de la Institución.
         </p>
     </div>

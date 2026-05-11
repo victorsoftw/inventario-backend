@@ -60,6 +60,8 @@ $router->group('/api', function(Router $router) use ($app) {
     // Lectura de usuarios (abierta con JWT para que profesores puedan ver lista de receptores)
     $router->group('/usuarios', function() use ($router, $app) {
         $router->get('/obtener', [ new UsuarioController($app), 'index' ]);
+        // Obtener edificios asignados a un usuario
+        $router->get('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'obtenerEdificios' ]);
     }, [ JwtMiddleware::class ]);
 
     // Operaciones de escritura de usuarios (solo admin/secretaria)
@@ -68,8 +70,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
-        // Asignar y obtener edificios de usuarios administrativos (director/secretaria)
-        $router->get('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'obtenerEdificios' ]);
+        // Asignar edificios a usuarios administrativos (director/secretaria)
         $router->post('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'asignarEdificios' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);    
 
@@ -226,6 +227,10 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->post('/movimientos', [ new ReporteController($app), 'movimientosInternos' ]); //generar pdf de movimientos internos
         $router->get('/inventario', [ new ReporteController($app), 'inventarioPorUbicacion' ]); //generar pdf de inventario
         $router->get('/prestamo/@id:[0-9]+', [ new ReporteController($app), 'comprobantePrestamo' ]); //generar pdf de prestamo
+        
+        // Reportes en Excel para Director
+        $router->get('/director/prestamos-excel', [ new ReporteController($app), 'historialPrestamosExcel' ]);
+        $router->get('/director/inventario-excel', [ new ReporteController($app), 'inventarioGeneralExcel' ]);
     }, [ JwtMiddleware::class ]);
 
     // MÓDULO 8.5: GESTIÓN DE RESGUARDOS (RF-060A)
