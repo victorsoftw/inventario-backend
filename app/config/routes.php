@@ -70,6 +70,7 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->put('/actualizar/@id:[0-9]+', [ new UsuarioController($app), 'update' ]);
         $router->put('/actualizar-password/@id:[0-9]+', [ new UsuarioController($app), 'changePassword' ]);
         $router->delete('/desactivar/@id:[0-9]+', [ new UsuarioController($app), 'destroy' ]);
+        $router->delete('/eliminar/@id:[0-9]+', [ new UsuarioController($app), 'delete' ]);
         // Asignar edificios a usuarios administrativos (director/secretaria)
         $router->post('/@id:[0-9]+/edificios', [ new UsuarioController($app), 'asignarEdificios' ]);
     }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);    

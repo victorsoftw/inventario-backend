@@ -208,8 +208,8 @@ class BienController {
                 // RF-026: Subir QR y Barcode via ImagenService (local o Drive según config)
                 try {
                     $imagenService = new ImagenService();
-                    $qrUrl      = $imagenService->subir($qrPath,     'QR_'      . $inventarioData['num_inventario'] . '.png', 'image/png', 'qr');
-                    $barcodeUrl = $imagenService->subir($barcodePath, 'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'barcodes');
+                    $qrUrl      = $imagenService->subir($qrPath,     'QR_'      . $inventarioData['num_inventario'] . '.png', 'image/png', 'imagenes/qr');
+                    $barcodeUrl = $imagenService->subir($barcodePath, 'BARCODE_' . $inventarioData['num_inventario'] . '.png', 'image/png', 'imagenes/barras');
 
                     if (file_exists($qrPath))      @unlink($qrPath);
                     if (file_exists($barcodePath)) @unlink($barcodePath);
@@ -548,7 +548,7 @@ class BienController {
             }
 
             $filename = 'BIEN_' . $bien->num_inventario . '_IMG_' . time() . '.' . $extension;
-            $url      = $imagenService->subir($file['tmp_name'], $filename, $mimeType, 'bienes');
+            $url      = $imagenService->subir($file['tmp_name'], $filename, $mimeType, 'imagenes/bienes');
 
             // Guardar URL en BD
             $bien->imagen_ruta = $url;

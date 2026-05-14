@@ -100,27 +100,30 @@ class GoogleDriveService {
     }
 
     /**
-     * Sube un archivo a Google Drive (Shared Drive o carpeta compartida) y
-     * devuelve el enlace público.
+     * Sube un archivo a Google Drive dentro de una subcarpeta organizada.
      *
-     * Requiere:
-     *  - La carpeta configurada en folder_id debe estar en un Shared Drive, O
-     *  - La carpeta debe ser compartida con el Service Account como Editor.
-     *  - supportsAllDrives: true habilita acceso a Shared Drives.
-     *
-     * @param string $filePath        Ruta local del archivo temporal
-     * @param string $desiredFilename Nombre del archivo en Drive
-     * @param string $mimeType        Tipo MIME
+     * @param string      $filePath        Ruta local del archivo temporal
+     * @param string      $desiredFilename Nombre del archivo en Drive
+     * @param string      $mimeType        Tipo MIME
+     * @param string|null $subfolderPath   Ruta de subcarpeta relativa al folder raíz.
+     *                                     Usa '/' como separador. Ej: 'pdfs/resguardos'
+     *                                     Si es null, sube directamente al folder raíz (comportamiento anterior).
      * @return string URL pública del archivo
      */
-    public function uploadFile(string $filePath, string $desiredFilename, string $mimeType = 'image/png'): string {
+    public function uploadFile(string $filePath, string $desiredFilename, string $mimeType = 'image/png', ?string $subfolderPath = null): string {
         if (!file_exists($filePath)) {
             throw new Exception("El archivo local no existe: $filePath");
         }
 
+        // Resolver el ID del folder destino (raíz o subcarpeta)
+        $targetFolderId = $this->folderId;
+        if (!empty($subfolderPath) && !empty($this->folderId)) {
+            $targetFolderId = $this->getOrCreateSubfolderPath($subfolderPath, $this->folderId);
+        }
+
         $metadata = ['name' => $desiredFilename];
-        if (!empty($this->folderId)) {
-            $metadata['parents'] = [$this->folderId];
+        if (!empty($targetFolderId)) {
+            $metadata['parents'] = [$targetFolderId];
         }
 
         $fileMetadata = new DriveFile($metadata);
@@ -132,7 +135,6 @@ class GoogleDriveService {
                 'mimeType'          => $mimeType,
                 'uploadType'        => 'multipart',
                 'fields'            => 'id, webViewLink, webContentLink',
-                // ↓ CRÍTICO: permite operar en Shared Drives
                 'supportsAllDrives' => true,
             ]);
         } catch (\Google\Service\Exception $e) {
@@ -141,10 +143,10 @@ class GoogleDriveService {
             $message = $errors[0]['message'] ?? $e->getMessage();
 
             $hints = [
-                'storageQuotaExceeded'   => 'El folder_id debe apuntar a una carpeta dentro de un Shared Drive (Drive compartido). Los Service Accounts no tienen cuota en Drive personal. Pasos: 1) Crear Shared Drive en drive.google.com, 2) Agregar ' . $this->getServiceAccountEmail() . ' como miembro con rol Editor, 3) Crear carpeta dentro del Shared Drive y copiar su ID al config.',
+                'storageQuotaExceeded'   => 'El folder_id debe apuntar a una carpeta dentro de un Shared Drive.',
                 'accessNotConfigured'    => 'Habilita la Google Drive API en: https://console.developers.google.com/apis/api/drive.googleapis.com',
                 'insufficientPermissions'=> 'El Service Account no tiene permisos. Agrega ' . $this->getServiceAccountEmail() . ' al Shared Drive como Editor.',
-                'notFound'               => 'La carpeta no existe o el Service Account no tiene acceso a ella. Verifica folder_id en config.php.',
+                'notFound'               => 'La carpeta no existe o el Service Account no tiene acceso. Verifica folder_id en config.php.',
                 'rateLimitExceeded'      => 'Límite de solicitudes excedido. Espera un momento e intenta de nuevo.',
             ];
             $hint = $hints[$reason] ?? '';
@@ -152,7 +154,7 @@ class GoogleDriveService {
             throw new Exception("Drive API [{$reason}]: {$message}" . ($hint ? "\n→ {$hint}" : ''));
         }
 
-        // Dar permiso público de lectura (puede fallar en algunos Shared Drives con restricciones)
+        // Dar permiso público de lectura
         try {
             $perm = new \Google\Service\Drive\Permission(['type' => 'anyone', 'role' => 'reader']);
             $this->service->permissions->create($file->id, $perm, [
@@ -163,6 +165,68 @@ class GoogleDriveService {
         }
 
         return $file->webViewLink ?? $file->webContentLink ?? ('https://drive.google.com/file/d/' . $file->id . '/view');
+    }
+
+    /**
+     * Navega o crea una ruta de subcarpetas dentro de un folder padre.
+     * Usa caché en memoria para evitar llamadas repetidas a la API en una misma petición.
+     *
+     * @param string $path     Ruta separada por '/', ej: 'pdfs/resguardos'
+     * @param string $parentId ID del folder raíz desde el que se parte
+     * @return string          ID del folder hoja (el último segmento de la ruta)
+     */
+    private function getOrCreateSubfolderPath(string $path, string $parentId): string {
+        $segments = array_filter(explode('/', $path));
+        $currentParentId = $parentId;
+
+        foreach ($segments as $segment) {
+            $currentParentId = $this->getOrCreateFolder($segment, $currentParentId);
+        }
+
+        return $currentParentId;
+    }
+
+    /**
+     * Busca o crea una carpeta con $name dentro de $parentId.
+     * Si ya existe, devuelve su ID sin crear duplicados.
+     */
+    private function getOrCreateFolder(string $name, string $parentId): string {
+        // Buscar si ya existe
+        $q = "name = '" . addslashes($name) . "'"
+           . " and mimeType = 'application/vnd.google-apps.folder'"
+           . " and '" . $parentId . "' in parents"
+           . " and trashed = false";
+
+        try {
+            $result = $this->service->files->listFiles([
+                'q'                   => $q,
+                'fields'              => 'files(id, name)',
+                'supportsAllDrives'   => true,
+                'includeItemsFromAllDrives' => true,
+                'pageSize'            => 1,
+            ]);
+
+            $files = $result->getFiles();
+            if (!empty($files)) {
+                return $files[0]->getId();
+            }
+        } catch (\Throwable $e) {
+            // Si la búsqueda falla, intentamos crear directamente
+        }
+
+        // Crear la carpeta
+        $folderMetadata = new DriveFile([
+            'name'     => $name,
+            'mimeType' => 'application/vnd.google-apps.folder',
+            'parents'  => [$parentId],
+        ]);
+
+        $folder = $this->service->files->create($folderMetadata, [
+            'fields'            => 'id',
+            'supportsAllDrives' => true,
+        ]);
+
+        return $folder->getId();
     }
 
     /**

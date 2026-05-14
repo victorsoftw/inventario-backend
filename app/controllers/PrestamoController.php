@@ -229,12 +229,27 @@ class PrestamoController {
         }
 
         try {
-            $prestamo->estado         = 'aprobado';
+            $prestamo->estado         = 'activo';
             $prestamo->fecha_prestamo = date('Y-m-d H:i:s');
             $prestamo->pdf_generado   = true;
             $prestamo->save();
 
-            return $this->app->json(['message' => 'Formulario impreso y préstamo aprobado exitosamente', 'data' => $prestamo], 200);
+            // Notificar al profesor solicitante que su préstamo fue aprobado e impreso
+            // tipo 'nuevo_prestamo' es el único tipo informativo disponible en el CHECK constraint
+            if ($prestamo->solicitante_id) {
+                Notificacion::create([
+                    'prestamo_id'     => $prestamo->id,
+                    'destinatario_id' => $prestamo->solicitante_id,
+                    'tipo'            => 'nuevo_prestamo',
+                    'titulo'          => 'Préstamo aprobado y activado',
+                    'mensaje'         => 'Tu préstamo (Folio: ' . $prestamo->folio . ') ha sido aprobado y activado por la secretaría.',
+                    'leida'           => false,
+                    'canal'           => 'app',
+                    'email_enviado'   => false
+                ]);
+            }
+
+            return $this->app->json(['message' => 'Formulario impreso y préstamo activado exitosamente', 'data' => $prestamo], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al imprimir: ' . $e->getMessage()], 500);
         }
@@ -267,6 +282,20 @@ class PrestamoController {
                 if (!empty($bienesIds)) {
                     Bien::whereIn('id', $bienesIds)->update(['responsable_id' => $prestamo->solicitante_id]);
                 }
+            }
+
+            // Notificar al solicitante (profesor) que su préstamo fue marcado como devuelto
+            if ($prestamo->solicitante_id) {
+                Notificacion::create([
+                    'prestamo_id'     => $prestamo->id,
+                    'destinatario_id' => $prestamo->solicitante_id,
+                    'tipo'            => 'prestamo_devuelto',
+                    'titulo'          => 'Devolución registrada',
+                    'mensaje'         => 'La devolución de tu préstamo (Folio: ' . $prestamo->folio . ') ha sido registrada correctamente.',
+                    'leida'           => false,
+                    'canal'           => 'app',
+                    'email_enviado'   => false
+                ]);
             }
 
             DB::commit();
@@ -304,6 +333,21 @@ class PrestamoController {
                     Bien::whereIn('id', $bienesIds)->update(['responsable_id' => $prestamo->receptor_id]);
                 }
             }
+
+            // Notificar al solicitante (profesor) que su préstamo fue activado
+            if ($prestamo->solicitante_id) {
+                Notificacion::create([
+                    'prestamo_id'     => $prestamo->id,
+                    'destinatario_id' => $prestamo->solicitante_id,
+                    'tipo'            => 'nuevo_prestamo',
+                    'titulo'          => 'Préstamo activado',
+                    'mensaje'         => 'Tu préstamo (Folio: ' . $prestamo->folio . ') ha sido activado por la secretaría.',
+                    'leida'           => false,
+                    'canal'           => 'app',
+                    'email_enviado'   => false
+                ]);
+            }
+
             DB::commit();
 
             return $this->app->json(['message' => 'Préstamo activado exitosamente', 'data' => $prestamo], 200);
@@ -327,8 +371,12 @@ class PrestamoController {
         $isStaff = $user && in_array($user->rol, ['secretaria', 'administrador']);
         $isOwner = $user && ($user->user_id == $prestamo->solicitante_id);
 
-        if (!$isStaff && (!$isOwner || $prestamo->estado !== 'pendiente')) {
+        if (!$isStaff && !$isOwner) {
             return $this->app->json(['error' => 'No tiene permisos para cancelar este préstamo'], 403);
+        }
+
+        if (!in_array($prestamo->estado, ['pendiente'])) {
+            return $this->app->json(['error' => 'Solo se pueden cancelar préstamos en estado pendiente. Si el préstamo ya está activo, debe usar la opción de Devolución.'], 400);
         }
 
         try {

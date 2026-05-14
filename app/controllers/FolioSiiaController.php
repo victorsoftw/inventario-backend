@@ -14,6 +14,12 @@ class FolioSiiaController {
         $this->app = $app;
     }
 
+    // Listar todos los folios (solo admin/secretaria)
+    public function index() {
+        $folios = FolioSiia::with('usuario:id,nombre,apellidos')->orderBy('id', 'desc')->get();
+        return $this->app->json(['data' => $folios], 200);
+    }
+
     // Obtener folios por usuario
     public function getByUsuario($usuario_id) {
         $user = $this->app->request()->data->user ?? null;
@@ -40,34 +46,61 @@ class FolioSiiaController {
     // Crear folio
     public function store() {
         $request = $this->app->request();
-        $data = json_decode($request->getBody(), true) ?? $request->data->getData();
+        $body    = $request->getBody();
+        $data    = json_decode($body, true);
+
+        // Fallback si el body no era JSON válido
+        if (!is_array($data)) {
+            $data = is_object($request->data) && method_exists($request->data, 'getData')
+                ? $request->data->getData()
+                : (array)$request->data;
+        }
 
         $required = ['usuario_id', 'contexto', 'folio'];
         foreach ($required as $field) {
-            if (empty($data[$field])) {
+            if (!isset($data[$field]) || $data[$field] === '' || $data[$field] === null) {
                 return $this->app->json(['error' => "El campo $field es requerido"], 400);
             }
         }
 
+        $folioValor  = trim((string)$data['folio']);
+        $usuarioId   = (int)$data['usuario_id'];
+        $contexto    = $data['contexto'];
+
         try {
-            $folio = FolioSiia::updateOrCreate(
-                [
-                    'usuario_id' => $data['usuario_id'],
-                    'contexto'   => $data['contexto']
-                ],
-                [
-                    'folio' => $data['folio']
-                ]
-            );
+            // Si ya existe un registro con ese usuario_id + contexto, actualizamos el folio
+            $existente = FolioSiia::where('usuario_id', $usuarioId)
+                                  ->where('contexto', $contexto)
+                                  ->first();
+
+            if ($existente) {
+                $existente->folio = $folioValor;
+                $existente->save();
+                return $this->app->json([
+                    'message'      => 'Folio actualizado (ya existía para ese usuario y contexto)',
+                    'data'         => $existente,
+                    'folio_guardado' => $existente->folio,
+                ], 200);
+            }
+
+            // Crear nuevo registro con el valor de folio que llega del request
+            $nuevo = new FolioSiia();
+            $nuevo->folio      = $folioValor;
+            $nuevo->usuario_id = $usuarioId;
+            $nuevo->contexto   = $contexto;
+            $nuevo->activo     = isset($data['activo']) ? (bool)$data['activo'] : true;
+            $nuevo->save();
 
             return $this->app->json([
-                'message' => 'Folio guardado correctamente',
-                'data' => $folio
+                'message'        => 'Folio creado correctamente',
+                'data'           => $nuevo,
+                'folio_guardado' => $nuevo->folio,
             ], 201);
 
         } catch (Exception $e) {
             return $this->app->json([
-                'error' => $e->getMessage()
+                'error'          => $e->getMessage(),
+                'folio_recibido' => $folioValor,
             ], 500);
         }
     }

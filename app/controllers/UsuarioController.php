@@ -131,7 +131,6 @@ class UsuarioController {
         ], 200);
     }
 
-
 public function store() {
     $request = $this->app->request();
     $data = json_decode($request->getBody(), true) ?? $request->data->getData();
@@ -194,33 +193,33 @@ public function store() {
         if ($rol && $rol->nombre === 'profesor' && !empty($data['identificadores']) && is_array($data['identificadores'])) {
             foreach ($data['identificadores'] as $identificador) {
 
-                $folioRecord = FolioSiia::updateOrCreate(
-                    [
-                        'usuario_id' => $usuario->id,
-                        'contexto'   => $identificador['contexto']
-                    ],
-                    [
-                        'folio' => $identificador['folio_siia'],
-                        'activo' => true
-                    ]
-                );
+                $folioRecord = FolioSiia::where('usuario_id', $usuario->id)
+                                        ->where('contexto', $identificador['contexto'])
+                                        ->first();
+                if ($folioRecord) {
+                    $folioRecord->folio = $identificador['folio_siia'];
+                    $folioRecord->activo = true;
+                    $folioRecord->save();
+                } else {
+                    $folioRecord = new FolioSiia();
+                    $folioRecord->usuario_id = $usuario->id;
+                    $folioRecord->contexto   = $identificador['contexto'];
+                    $folioRecord->folio      = $identificador['folio_siia'];
+                    $folioRecord->activo     = true;
+                    $folioRecord->save();
+                }
 
-                ProfesorIdentificador::updateOrCreate(
-                    [
-                        'usuario_id' => $usuario->id,
-                        'contexto'   => $identificador['contexto']
-                    ],
-                    [
-                        'num_profesor'   => $identificador['num_profesor'],
-                        'adscripcion_id' => $identificador['adscripcion_id'],
-                        'folio_siia_id'  => $folioRecord->id
-                    ]
-                );
-                $profIdentificador->usuario_id = $usuario->id;
-                $profIdentificador->contexto = $identificador['contexto'];
-                $profIdentificador->num_profesor = $identificador['num_profesor'];
+                $profIdentificador = ProfesorIdentificador::where('usuario_id', $usuario->id)
+                                                          ->where('contexto', $identificador['contexto'])
+                                                          ->first();
+                if (!$profIdentificador) {
+                    $profIdentificador = new ProfesorIdentificador();
+                    $profIdentificador->usuario_id = $usuario->id;
+                    $profIdentificador->contexto   = $identificador['contexto'];
+                }
+                $profIdentificador->num_profesor   = $identificador['num_profesor'];
                 $profIdentificador->adscripcion_id = $identificador['adscripcion_id'];
-                $profIdentificador->folio_siia_id = $folioRecord->id;
+                $profIdentificador->folio_siia_id  = $folioRecord->id;
                 $profIdentificador->save();
             }
         }
@@ -312,25 +311,34 @@ public function update($id) {
             foreach ($data['identificadores'] as $identificador) {
                 $contexto = $identificador['contexto'];
 
-                $folioRecord = FolioSiia::updateOrCreate(
-                    [
-                        'usuario_id' => $usuario->id,
-                        'contexto'   => $identificador['contexto']
-                    ],
-                    [
-                        'folio' => $identificador['folio_siia'],
-                        'activo' => true
-                    ]
-                );
+                $folioRecord = FolioSiia::where('usuario_id', $usuario->id)
+                                        ->where('contexto', $contexto)
+                                        ->first();
+                if ($folioRecord) {
+                    $folioRecord->folio = $identificador['folio_siia'];
+                    $folioRecord->activo = true;
+                    $folioRecord->save();
+                } else {
+                    $folioRecord = new FolioSiia();
+                    $folioRecord->usuario_id = $usuario->id;
+                    $folioRecord->contexto   = $contexto;
+                    $folioRecord->folio      = $identificador['folio_siia'];
+                    $folioRecord->activo     = true;
+                    $folioRecord->save();
+                }
 
-                ProfesorIdentificador::updateOrCreate(
-                    ['usuario_id' => $usuario->id, 'contexto' => $contexto],
-                    [
-                        'num_profesor' => $identificador['num_profesor'],
-                        'adscripcion_id' => $identificador['adscripcion_id'],
-                        'folio_siia_id' => $folioRecord->id
-                    ]
-                );
+                $profIdentificador = ProfesorIdentificador::where('usuario_id', $usuario->id)
+                                                          ->where('contexto', $contexto)
+                                                          ->first();
+                if (!$profIdentificador) {
+                    $profIdentificador = new ProfesorIdentificador();
+                    $profIdentificador->usuario_id = $usuario->id;
+                    $profIdentificador->contexto   = $contexto;
+                }
+                $profIdentificador->num_profesor   = $identificador['num_profesor'];
+                $profIdentificador->adscripcion_id = $identificador['adscripcion_id'];
+                $profIdentificador->folio_siia_id  = $folioRecord->id;
+                $profIdentificador->save();
             }
         }
 
@@ -450,5 +458,73 @@ public function changePassword($id) {
             ], 500);
         }
     }
+
+    public function destroy($id) {
+        try {
+            $usuario = Usuario::find($id);
+            
+            if (!$usuario) {
+                return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+            }
+
+            // Verificar si el usuario tiene bienes asignados
+            if ($usuario->bienes()->count() > 0) {
+                return $this->app->json([
+                    'error' => 'El usuario tiene bienes asignados y no puede ser eliminado.',
+                    'tiene_bienes' => true
+                ], 400);
+            }
+
+            // Eliminar identificadores y folios asociados si existen
+            ProfesorIdentificador::where('usuario_id', $id)->delete();
+            FolioSiia::where('usuario_id', $id)->delete();
+
+            // Eliminar al usuario
+            $usuario->delete();
+
+            return $this->app->json([
+                'message' => 'Usuario eliminado exitosamente'
+            ], 200);
+
+        } catch (\Throwable $e) {
+            return $this->app->json([
+                'error' => 'Error al eliminar el usuario: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function delete($id) {
+    try {
+        $usuario = Usuario::find($id);
+        
+        if (!$usuario) {
+            return $this->app->json(['error' => 'Usuario no encontrado'], 404);
+        }
+
+        // Verificar si el usuario tiene bienes asignados
+        if ($usuario->bienes()->count() > 0) {
+            return $this->app->json([
+                'error' => 'El usuario tiene bienes asignados y no puede ser eliminado.',
+                'tiene_bienes' => true
+            ], 400);
+        }
+
+        // Eliminar identificadores y folios asociados si existen
+        ProfesorIdentificador::where('usuario_id', $id)->delete();
+        FolioSiia::where('usuario_id', $id)->delete();
+
+        // Eliminar al usuario
+        $usuario->delete();
+
+        return $this->app->json([
+            'message' => 'Usuario eliminado exitosamente'
+        ], 200);
+
+    } catch (\Throwable $e) {
+        return $this->app->json([
+            'error' => 'Error al eliminar el usuario: ' . $e->getMessage()
+        ], 500);
+    }
+}
 
 }

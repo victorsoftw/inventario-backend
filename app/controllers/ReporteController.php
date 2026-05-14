@@ -30,13 +30,18 @@ class ReporteController {
     }
 
     /**
-     * Helper que sube un archivo a Drive y elimina el temporal.
-     * Devuelve el link externo, o null si faltan credenciales.
+     * Helper que sube un archivo a Drive dentro de una subcarpeta organizada y elimina el temporal.
+     * Devuelve el link externo, o null si faltan credenciales / falla la subida.
+     *
+     * @param string $localPath  Ruta local del archivo temporal
+     * @param string $filename   Nombre del archivo en Drive
+     * @param string $mime       Tipo MIME del archivo
+     * @param string $subfolder  Ruta de subcarpeta en Drive (ej: 'pdfs/resguardos', 'excels/inventario')
      */
-    private function subirADrive(string $localPath, string $filename, string $mime): ?string {
+    private function subirADrive(string $localPath, string $filename, string $mime, string $subfolder = 'pdfs/general'): ?string {
         try {
             $drive = new GoogleDriveService();
-            $link  = $drive->uploadFile($localPath, $filename, $mime);
+            $link  = $drive->uploadFile($localPath, $filename, $mime, $subfolder);
             if (file_exists($localPath)) unlink($localPath);
             return $link;
         } catch (Exception $e) {
@@ -106,7 +111,7 @@ class ReporteController {
             'apellidos'          => $usuario->apellidos,
             'adscripcion_nombre' => $identificador ? ($identificador->adscripcion->descripcion ?? 'N/A') : 'N/A',
             'puesto'             => $usuario->puesto ?? 'PROFESOR DE ASIGNATURA',
-            'departamento'       => $identificador ? ($identificador->adscripcion->nombre ?? 'Docencia') : 'Docencia',
+            'departamento'       => $identificador ? ($identificador->adscripcion->descripcion ?? 'Docencia') : 'Docencia',
             'num_adscripcion'    => $identificador ? ($identificador->adscripcion->clave ?? 'N/A') : 'N/A',
             // v4.0: {clave_adscripcion}-{num_profesor 2 dígitos}
             'num_resguardo'      => $identificador
@@ -128,14 +133,13 @@ class ReporteController {
         $pdfService = new PdfService();
         $pdfPath    = $pdfService->generateFromHtml($html, 'resguardo_dual_' . $usuario_id . '_' . $contexto);
 
-        // RF-045: Subir a Drive
-        $driveLink = $this->subirADrive($pdfPath, 'Resguardo_' . $usuario_id . '_' . date('Ymd') . '.pdf', 'application/pdf');
-
-        return $this->app->json([
-            'message'    => 'PDF de Resguardo Individual generado',
-            'drive_link' => $driveLink,
-            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
-        ], 200);
+        // Descarga directa
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="Resguardo_' . $usuario_id . '_' . $contexto . '.pdf"');
+        header('Content-Length: ' . filesize($pdfPath));
+        readfile($pdfPath);
+        unlink($pdfPath); // Borrar temporal
+        exit;
     }
 
     // ----------------------------------------------------------------
@@ -172,17 +176,33 @@ class ReporteController {
             'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
         ])->toArray();
 
-        // v4.0: adscripción y folio SIIA viven en profesor_identificadores, no en el usuario directamente
-        // Para movimientos internos se muestra lo disponible del usuario sin contexto específico
-        $toArr = fn($u) => [
-            'nombre'             => $u->nombre,
-            'apellidos'         => $u->apellidos,
-            'adscripcion_nombre' => 'Ver resguardo por contexto',
-            'puesto'             => $u->puesto ?? 'PROFESOR',
-            'num_adscripcion'    => 'N/A',
-            'num_resguardo'      => 'N/A',
-            'folio_siia'         => 'N/A',
-        ];
+        // v4.0: adscripción y folio SIIA viven en profesor_identificadores
+        $toArr = function($u) {
+            $identificador = \app\models\ProfesorIdentificador::with(['adscripcion', 'folioSiia'])
+                ->where('usuario_id', $u->id)
+                ->where('activo', true)
+                ->first();
+            
+            // Folio SIIA fallback
+            $folioSiiaValue = 'N/A';
+            if ($identificador && $identificador->folioSiia) {
+                $folioSiiaValue = $identificador->folioSiia->folio;
+            } else {
+                $folioDirecto = \app\models\FolioSiia::where('usuario_id', $u->id)->where('activo', true)->first();
+                if ($folioDirecto) $folioSiiaValue = $folioDirecto->folio;
+            }
+
+            return [
+                'nombre'             => $u->nombre,
+                'apellidos'          => $u->apellidos,
+                'adscripcion_nombre' => $identificador ? ($identificador->adscripcion->descripcion ?? 'N/A') : 'N/A',
+                'departamento'       => $identificador ? ($identificador->adscripcion->descripcion ?? 'Docencia') : 'Docencia',
+                'puesto'             => $u->puesto ?? 'PROFESOR',
+                'num_adscripcion'    => $identificador ? ($identificador->adscripcion->clave ?? 'N/A') : 'N/A',
+                'num_resguardo'      => $identificador ? ($identificador->adscripcion->clave . '-' . str_pad($identificador->num_profesor, 2, '0', STR_PAD_LEFT)) : 'N/A',
+                'folio_siia'         => $folioSiiaValue,
+            ];
+        };
 
         $html = $this->renderView(
             __DIR__ . '/../views/pdf_movimientos.php',
@@ -198,13 +218,14 @@ class ReporteController {
 
         $pdfService = new PdfService();
         $pdfPath    = $pdfService->generateFromHtml($html, 'movimientos_' . time());
-        $driveLink  = $this->subirADrive($pdfPath, 'Movimientos_' . date('Ymd') . '.pdf', 'application/pdf');
-
-        return $this->app->json([
-            'message'    => 'PDF de Movimientos Internos generado',
-            'drive_link' => $driveLink,
-            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
-        ], 200);
+        
+        // Descarga directa
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="Movimientos_Internos_' . date('Ymd') . '.pdf"');
+        header('Content-Length: ' . filesize($pdfPath));
+        readfile($pdfPath);
+        unlink($pdfPath); // Borrar temporal
+        exit;
     }
 
     // ----------------------------------------------------------------
@@ -246,14 +267,15 @@ class ReporteController {
             ])->toArray();
 
             $excel    = new ExcelService();
-            $xlsPath  = $excel->generateTable($headers, $rows, "Inventario " . ucfirst($tipo), "inventario_{$tipo}_{$id}");
-            $driveLink = $this->subirADrive($xlsPath, "Inventario_{$tipo}_{$id}_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            $xlsPath  = $excel->generateTable($headers, $rows, "Inventario " . ucfirst($tipo) . " " . $id, "inventario_{$tipo}_{$id}");
 
-            return $this->app->json([
-                'message'    => "Reporte Excel de inventario por $tipo generado",
-                'drive_link' => $driveLink,
-                'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
-            ], 200);
+            // Descarga directa
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="Inventario_' . $tipo . '_' . $id . '_' . date('Ymd') . '.xlsx"');
+            header('Content-Length: ' . filesize($xlsPath));
+            readfile($xlsPath);
+            unlink($xlsPath);
+            exit;
 
         } else {
             // Generar PDF tabular simple re-usando plantilla de resguardo
@@ -267,11 +289,10 @@ class ReporteController {
                 'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
             ])->toArray();
 
-            $titulo = "Inventario por " . ucfirst($tipo) . " #$id";
             $html = $this->renderView(
                 __DIR__ . '/../views/pdf_resguardo.php',
                 [
-                    'usuario'         => ['nombre' => $titulo, 'apellidos' => '', 'adscripcion_nombre' => '', 'puesto' => '', 'num_adscripcion' => '', 'num_resguardo' => '', 'folio_siia' => ''],
+                    'usuario'         => ['nombre' => "Inventario por " . ucfirst($tipo) . " #" . $id, 'apellidos' => '', 'adscripcion_nombre' => '', 'puesto' => '', 'num_adscripcion' => '', 'num_resguardo' => '', 'folio_siia' => ''],
                     'bienes'          => $bienesArr,
                     'responsableArea' => '',
                     'director'        => '',
@@ -279,14 +300,15 @@ class ReporteController {
             );
 
             $pdfService = new PdfService();
-            $pdfPath    = $pdfService->generateFromHtml($html, "inventario_{$tipo}_{$id}");
-            $driveLink  = $this->subirADrive($pdfPath, "Inventario_{$tipo}_{$id}_" . date('Ymd') . '.pdf', 'application/pdf');
-
-            return $this->app->json([
-                'message'    => "Reporte PDF de inventario por $tipo generado",
-                'drive_link' => $driveLink,
-                'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
-            ], 200);
+            $pdfPath = $pdfService->generateFromHtml($html, "inventario_{$tipo}_{$id}");
+            
+            // Descarga directa
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: attachment; filename="Inventario_' . $tipo . '_' . $id . '_' . date('Ymd') . '.pdf"');
+            header('Content-Length: ' . filesize($pdfPath));
+            readfile($pdfPath);
+            unlink($pdfPath);
+            exit;
         }
     }
 
@@ -330,7 +352,7 @@ class ReporteController {
         $pdfService = new PdfService();
         $pdfPath    = $pdfService->generateFromHtml($html, 'prestamo_' . $prestamo_id);
         // v4.0: prestamos.pdf_ruta (no pdf_url), y no existe el campo 'folio'
-        $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo_id . '_' . date('Ymd') . '.pdf', 'application/pdf');
+        $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo_id . '_' . date('Ymd') . '.pdf', 'application/pdf', 'pdfs/comprobantes');
 
         if ($driveLink) {
             $prestamo->pdf_ruta = $driveLink;  // v4.0: campo correcto es pdf_ruta
@@ -364,12 +386,14 @@ class ReporteController {
 
         $excel = new ExcelService();
         $xlsPath = $excel->generateTable($headers, $rows, "Historial de Préstamos", "historial_prestamos");
-        $driveLink = $this->subirADrive($xlsPath, "Historial_Prestamos_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
-        return $this->app->json([
-            'message' => 'Reporte Excel de Historial de Préstamos generado',
-            'drive_link' => $driveLink
-        ], 200);
+        // Descargar directo
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="Historial_Prestamos_' . date('Ymd') . '.xlsx"');
+        header('Content-Length: ' . filesize($xlsPath));
+        readfile($xlsPath);
+        unlink($xlsPath); // Borrar temporal
+        exit;
     }
 
     // ----------------------------------------------------------------
@@ -395,11 +419,13 @@ class ReporteController {
 
         $excel = new ExcelService();
         $xlsPath = $excel->generateTable($headers, $rows, "Reporte de Inventario General", "inventario_general");
-        $driveLink = $this->subirADrive($xlsPath, "Inventario_General_" . date('Ymd') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
-        return $this->app->json([
-            'message' => 'Reporte Excel de Inventario generado',
-            'drive_link' => $driveLink
-        ], 200);
+        // Descargar directo
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="Inventario_General_' . date('Ymd') . '.xlsx"');
+        header('Content-Length: ' . filesize($xlsPath));
+        readfile($xlsPath);
+        unlink($xlsPath); // Borrar temporal
+        exit;
     }
 }

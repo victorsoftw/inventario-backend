@@ -48,9 +48,21 @@ class ImagenService {
      * @param string $subfolder   Subcarpeta dentro de public/uploads (ej: 'articulos', 'bienes')
      * @return string URL accesible públicamente
      */
+    /**
+     * @param string      $filePath    Ruta temporal del archivo en disco
+     * @param string      $filename    Nombre deseado para el archivo en el storage
+     * @param string      $mimeType    MIME type (image/jpeg, image/png, image/webp)
+     * @param string      $subfolder   Subcarpeta local (ej: 'bienes', 'qr', 'barras') Y
+     *                                 también se usa como ruta de Drive en modo drive.
+     *                                 Ejemplos de valores usados internamente:
+     *                                   'imagenes/bienes'  → fotos de bienes
+     *                                   'imagenes/qr'      → códigos QR
+     *                                   'imagenes/barras'  → códigos de barras
+     * @return string URL accesible públicamente
+     */
     public function subir(string $filePath, string $filename, string $mimeType, string $subfolder = 'general'): string {
         if ($this->modo === 'drive') {
-            return $this->subirADrive($filePath, $filename, $mimeType);
+            return $this->subirADrive($filePath, $filename, $mimeType, $subfolder);
         }
         return $this->subirLocal($filePath, $filename, $subfolder);
     }
@@ -106,8 +118,8 @@ class ImagenService {
     // MODO DRIVE (Shared Drive o delegación OAuth)
     // ──────────────────────────────────────────────────────────────
 
-    private function subirADrive(string $filePath, string $filename, string $mimeType): string {
+    private function subirADrive(string $filePath, string $filename, string $mimeType, string $driveSubfolder = 'general'): string {
         $driveService = new GoogleDriveService();
-        return $driveService->uploadFile($filePath, $filename, $mimeType);
+        return $driveService->uploadFile($filePath, $filename, $mimeType, $driveSubfolder);
     }
 }

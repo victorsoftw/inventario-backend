@@ -30,8 +30,8 @@
     .motivos td { padding: 4px 10px; font-size: 9pt; border: 1px solid #ddd; }
     .motivos .check { font-size: 11pt; text-align: center; width: 30px; }
     .firmas { width: 100%; margin-top: 40px; table-layout: fixed; }
-    .firmas td { text-align: center; width: 25%; padding: 4px 8px; font-size: 8.5pt; vertical-align: top; }
-    .linea { border-top: 1px solid #000; width: 90%; margin: 30px auto 4px auto; }
+    .firmas td { text-align: center; width: 50%; padding: 4px 8px; font-size: 8.5pt; vertical-align: top; }
+    .linea { border-top: 1px solid #000; width: 80%; margin: 30px auto 4px auto; }
 </style>
 </head>
 <body>
@@ -82,9 +82,9 @@ $motivos   = ['cambio_usuario' => 'Cambio de usuario', 'prestamo' => 'Préstamo'
 $motivoKey = $motivo ?? '';
 $i = 0;
 foreach ($motivos as $key => $label): 
-    $tick = ($motivoKey === $key || ($key === 'otros' && $motivoKey === 'otro')) ? '☑' : '☐';
+    $tick = ($motivoKey === $key || ($key === 'otros' && $motivoKey === 'otro')) ? '[X]' : '[ ]';
 ?>
-    <td class="check"><?= $tick ?></td><td><?= $label ?></td>
+    <td class="check" style="font-family: monospace; font-weight: bold; white-space: nowrap; width: 25px;"><?= $tick ?></td><td><?= $label ?></td>
 <?php 
     $i++;
     if ($i % 3 == 0) echo "</tr><tr>";
@@ -140,18 +140,8 @@ if ($i % 3 != 0) {
 <tr>
     <td>
         <div class="linea"></div>
-        <br>
-        Nombre del Responsable del Área (BAJA)
-    </td>
-    <td>
-        <div class="linea"></div>
         <strong><?= htmlspecialchars(strtoupper(($responsableBaja['nombre'] ?? '') . ' ' . ($responsableBaja['apellidos'] ?? ''))) ?></strong><br>
         Nombre del Usuario Responsable (BAJA)
-    </td>
-    <td>
-        <div class="linea"></div>
-        <br>
-        Nombre del Responsable del Área (ALTA)
     </td>
     <td>
         <div class="linea"></div>

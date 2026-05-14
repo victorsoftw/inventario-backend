@@ -117,7 +117,7 @@
             <td colspan="4" class="bg-gray text-center">DATOS DEL RESGUARDANTE</td>
         </tr>
         <tr>
-            <td colspan="2"><strong>Nombre(s):</strong> (1) <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?></td>
+            <td colspan="2"><strong>Nombre(s):</strong> <?= htmlspecialchars($usuario['nombre'] . ' ' . $usuario['apellidos']) ?></td>
             <td colspan="2" style="padding: 0;">
                 <table style="width: 100%; border: none; margin: 0; padding: 0;">
                     <tr>
@@ -130,14 +130,14 @@
             </td>
         </tr>
         <tr>
-            <td colspan="2"><strong>Dirección:</strong> (3) <?= htmlspecialchars($usuario['adscripcion_nombre'] ?? '') ?></td>
-            <td colspan="2"><strong>Departamento o Área:</strong> (4) <?= htmlspecialchars($usuario['departamento'] ?? 'N/A') ?></td>
+            <td colspan="2"><strong>Dirección:</strong> <?= htmlspecialchars($usuario['adscripcion_nombre'] ?? '') ?></td>
+            <td colspan="2"><strong>Departamento o Área:</strong> <?= htmlspecialchars($usuario['departamento'] ?? 'N/A') ?></td>
         </tr>
         <tr>
-            <td width="35%"><strong>Puesto:</strong> (5) <?= htmlspecialchars($usuario['puesto']) ?></td>
-            <td width="20%" class="text-center"><strong>No. Adscripción:</strong><br>(6) <?= htmlspecialchars($usuario['num_adscripcion']) ?></td>
-            <td width="25%" class="text-center"><strong>No. Resguardo:</strong><br>(7) <?= htmlspecialchars($usuario['num_resguardo']) ?></td>
-            <td width="20%" class="text-center"><strong>Folio SIIA:</strong><br>(8) <?= htmlspecialchars($usuario['folio_siia']) ?></td>
+            <td width="35%"><strong>Puesto:</strong> <?= htmlspecialchars($usuario['puesto']) ?></td>
+            <td width="20%" class="text-center"><strong>No. Adscripción:</strong><br><?= htmlspecialchars($usuario['num_adscripcion']) ?></td>
+            <td width="25%" class="text-center"><strong>No. Resguardo:</strong><br><?= htmlspecialchars($usuario['num_resguardo']) ?></td>
+            <td width="20%" class="text-center"><strong>Folio SIIA:</strong><br><?= htmlspecialchars($usuario['folio_siia']) ?></td>
         </tr>
     </table>
 
@@ -148,13 +148,13 @@
                 <th colspan="7" class="bg-gray text-center">RELACIÓN DE BIENES</th>
             </tr>
             <tr class="bg-gray text-center">
-                <th width="15%">No. inventario<br>(9)</th>
-                <th width="30%">Descripción<br>(10)</th>
-                <th width="12%">Modelo<br>(11)</th>
-                <th width="12%">No. Serie<br>(12)</th>
-                <th width="10%">Costo<br>(13)</th>
-                <th width="8%">Estado<br>físico (14)</th>
-                <th width="13%">Ubicación<br>(15)</th>
+                <th width="15%">No. inventario</th>
+                <th width="30%">Descripción</th>
+                <th width="12%">Modelo</th>
+                <th width="12%">No. Serie</th>
+                <th width="10%">Costo</th>
+                <th width="8%">Estado<br>físico</th>
+                <th width="13%">Ubicación</th>
             </tr>
         </thead>
         <tbody>

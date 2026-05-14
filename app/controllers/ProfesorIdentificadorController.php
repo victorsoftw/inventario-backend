@@ -55,16 +55,22 @@ class ProfesorIdentificadorController {
         try {
             DB::beginTransaction();
 
-            // 1. Crear o actualizar folio
-            $folio = FolioSiia::updateOrCreate(
-                [
-                    'usuario_id' => $data['usuario_id'],
-                    'contexto'   => $data['contexto']
-                ],
-                [
-                    'folio' => $data['folio']
-                ]
-            );
+            // 1. Crear o actualizar folio de forma explícita (evitando updateOrCreate bug en Capsule)
+            $folio = FolioSiia::where('usuario_id', $data['usuario_id'])
+                              ->where('contexto', $data['contexto'])
+                              ->first();
+
+            if ($folio) {
+                $folio->folio = $data['folio'];
+                $folio->save();
+            } else {
+                $folio = new FolioSiia();
+                $folio->folio      = $data['folio'];
+                $folio->usuario_id = $data['usuario_id'];
+                $folio->contexto   = $data['contexto'];
+                $folio->activo     = true;
+                $folio->save();
+            }
 
             // 2. Crear o actualizar identificador
             $identificador = ProfesorIdentificador::updateOrCreate(

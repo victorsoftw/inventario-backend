@@ -410,7 +410,7 @@ class CatalogoController {
             $filename = 'ART_' . $articulo->codigo . '_' . $articulo->id . '_' . time() . '.' . $ext;
 
             $imagenService = new ImagenService();
-            $url           = $imagenService->subir($filePath, $filename, $mimeType, 'articulos');
+            $url           = $imagenService->subir($filePath, $filename, $mimeType, 'imagenes/articulos');
 
             if ($deleteTmp && file_exists($filePath)) unlink($filePath);
 

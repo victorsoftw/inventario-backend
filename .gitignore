@@ -4,3 +4,7 @@ app/config/config.php
 composer.lock
 .vagrant/
 .runway-creds.json
+inventarioutc-backend-2da967ce4dd3.json
+oauth2_token.json
+oauth2_credentials.json
+oauth2_credentials.json.json
