@@ -15,7 +15,7 @@ class EdificioController {
 
     public function index() {
         $request = $this->app->request();
-        $query = Edificio::query();
+        $query = Edificio::with('adscripcion', 'direccionDepartamento');
 
         if (isset($request->query['activo'])) {
             $query->where('activo', filter_var($request->query['activo'], FILTER_VALIDATE_BOOLEAN));
@@ -36,13 +36,18 @@ class EdificioController {
         try {
             $edificio = new Edificio();
             $edificio->nombre = $data['nombre'];
-            if (isset($data['clave'])) $edificio->clave = $data['clave'];
-            
+            if (isset($data['clave']))                      $edificio->clave                      = $data['clave'];
+            if (isset($data['direccion']))                  $edificio->direccion                  = $data['direccion'];
+            if (isset($data['adscripcion_id']))             $edificio->adscripcion_id             = $data['adscripcion_id'];
+            if (isset($data['num_adscripcion']))            $edificio->num_adscripcion            = $data['num_adscripcion'];
+            if (isset($data['direccion_departamento_id'])) $edificio->direccion_departamento_id  = $data['direccion_departamento_id'];
+
             $edificio->save();
+            $edificio->load('adscripcion', 'direccionDepartamento');
 
             return $this->app->json([
                 'message' => 'Edificio creado exitosamente',
-                'data' => $edificio
+                'data'    => $edificio
             ], 201);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al crear edificio: ' . $e->getMessage()], 500);
@@ -58,15 +63,20 @@ class EdificioController {
             return $this->app->json(['error' => 'Edificio no encontrado'], 404);
         }
 
-        if (isset($data['nombre'])) $edificio->nombre = $data['nombre'];
-        if (isset($data['clave'])) $edificio->clave = $data['clave'];
-        if (isset($data['activo'])) $edificio->activo = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+        if (isset($data['nombre']))                      $edificio->nombre                     = $data['nombre'];
+        if (isset($data['clave']))                       $edificio->clave                      = $data['clave'];
+        if (isset($data['direccion']))                   $edificio->direccion                  = $data['direccion'];
+        if (isset($data['adscripcion_id']))              $edificio->adscripcion_id             = $data['adscripcion_id'];
+        if (isset($data['num_adscripcion']))             $edificio->num_adscripcion            = $data['num_adscripcion'];
+        if (isset($data['direccion_departamento_id']))   $edificio->direccion_departamento_id  = $data['direccion_departamento_id'];
+        if (isset($data['activo']))                      $edificio->activo                     = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
 
         try {
             $edificio->save();
+            $edificio->load('adscripcion', 'direccionDepartamento');
             return $this->app->json([
                 'message' => 'Edificio actualizado',
-                'data' => $edificio
+                'data'    => $edificio
             ], 200);
         } catch (Exception $e) {
             return $this->app->json(['error' => 'Error al actualizar edificio: ' . $e->getMessage()], 500);

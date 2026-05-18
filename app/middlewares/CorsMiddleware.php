@@ -28,7 +28,9 @@ class CorsMiddleware
         // Si el origin del request coincide con el frontend configurado, lo permite.
         // Si frontend_url = '*', acepta todo (modo desarrollo)
         if ($frontendUrl === '*' || $requestOrigin === $frontendUrl) {
-            $allowedOrigin = $frontendUrl === '*' ? '*' : $requestOrigin;
+            // IMPORTANTE: Cuando Allow-Credentials es 'true', Allow-Origin NO puede ser '*'
+            // Debe retornar el origen específico que hizo la petición.
+            $allowedOrigin = $requestOrigin;
         } else {
             // Origen no permitido → bloquear con 403
             $this->app->json(['error' => 'Origen no permitido por política CORS'], 403);
@@ -37,7 +39,7 @@ class CorsMiddleware
 
         $this->app->response()->header('Access-Control-Allow-Origin',      $allowedOrigin);
         $this->app->response()->header('Access-Control-Allow-Methods',     'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-        $this->app->response()->header('Access-Control-Allow-Headers',     'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+        $this->app->response()->header('Access-Control-Allow-Headers',     'Origin, X-Requested-With, Content-Type, Accept, Authorization, ngrok-skip-browser-warning');
         $this->app->response()->header('Access-Control-Allow-Credentials', 'true');
 
         // Responder inmediatamente a preflight OPTIONS

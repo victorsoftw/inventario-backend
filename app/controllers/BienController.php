@@ -218,6 +218,15 @@ class BienController {
                     // Registrar el motivo real del fallo en el log de errores
                     $errorMsg = 'Drive/Storage error al registrar bien ' . $inventarioData['num_inventario'] . ': ' . $de->getMessage();
                     error_log('[BienController::store] ' . $errorMsg);
+
+                    // Guardar también en el log de excepciones del proyecto para diagnóstico
+                    $logEntry = '[' . date('Y-m-d H-i-s') . '] DRIVE ERROR: ' . $errorMsg . PHP_EOL;
+                    @file_put_contents(
+                        __DIR__ . '/../log/drive_error.log',
+                        $logEntry,
+                        FILE_APPEND
+                    );
+
                     $advertenciaDrive = 'Imágenes generadas pero no guardadas en almacenamiento: ' . $de->getMessage();
 
                     if (file_exists($qrPath))      @unlink($qrPath);
@@ -225,8 +234,13 @@ class BienController {
                 }
 
             } catch (\Throwable $qe) {
-                $errorMsg = 'Error al generar códigos para bien ' . ($inventarioData['num_inventario'] ?? 'N/A') . ': ' . $qe->getMessage();
+                $errorMsg = 'Error al generar códigos para bien ' . ($inventarioData['num_inventario'] ?? 'N/A') . ': ' . $qe->getMessage() . ' en ' . $qe->getFile() . ':' . $qe->getLine();
                 error_log('[BienController::store] ' . $errorMsg);
+                @file_put_contents(
+                    __DIR__ . '/../log/drive_error.log',
+                    '[' . date('Y-m-d H-i-s') . '] QR/BARCODE ERROR: ' . $errorMsg . PHP_EOL,
+                    FILE_APPEND
+                );
                 $advertenciaQr = 'No se pudo generar QR o Código de Barras: ' . $qe->getMessage();
             }
 
@@ -322,10 +336,9 @@ class BienController {
         }
 
         try {
-            // Soft delete: desactivar sin borrar físicamente
-            $bien->activo       = false;
-            $bien->dado_de_baja = true;
-            $bien->save();
+            // El usuario solicitó borrar el registro físicamente desde el botón de borrar.
+            // Para el borrado lógico ya tienen el botón de desactivar.
+            $bien->delete();
 
             return $this->app->json([
                 'message'        => 'Bien eliminado correctamente',

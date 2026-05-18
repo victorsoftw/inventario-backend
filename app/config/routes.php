@@ -35,6 +35,8 @@ use flight\net\Router;
 // Se aplican los middlewares de CORS (para el frontend) y Seguridad a todo lo que esté dentro.
 $router->group('/api', function(Router $router) use ($app) {
 
+    // El manejador de OPTIONS ahora está en public/index.php globalmente
+
     // ========================================================================
     // MÓDULO 1: AUTENTICACIÓN Y CONTROL DE ACCESO
     // ========================================================================

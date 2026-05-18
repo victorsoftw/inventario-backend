@@ -235,7 +235,6 @@ class PrestamoController {
             $prestamo->save();
 
             // Notificar al profesor solicitante que su préstamo fue aprobado e impreso
-            // tipo 'nuevo_prestamo' es el único tipo informativo disponible en el CHECK constraint
             if ($prestamo->solicitante_id) {
                 Notificacion::create([
                     'prestamo_id'     => $prestamo->id,
@@ -247,6 +246,14 @@ class PrestamoController {
                     'canal'           => 'app',
                     'email_enviado'   => false
                 ]);
+            }
+
+            // Si es externo, generamos el PDF automáticamente aquí para que no marque "PDF no disponible"
+            if ($prestamo->destino_externo && empty($prestamo->pdf_ruta)) {
+                $reporteCtrl = new ReporteController($this->app);
+                $reporteCtrl->generarPdfPrestamoYGuardar($prestamo->id);
+                // Refrescar el préstamo para obtener la nueva ruta generada
+                $prestamo = Prestamo::find($id);
             }
 
             return $this->app->json(['message' => 'Formulario impreso y préstamo activado exitosamente', 'data' => $prestamo], 200);
@@ -317,6 +324,10 @@ class PrestamoController {
 
         $prestamo = Prestamo::with('bienes')->find($id);
         if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+
+        if ($prestamo->estado === 'activo') {
+            return $this->app->json(['message' => 'El préstamo ya se encuentra activo', 'data' => $prestamo], 200);
+        }
 
         if ($prestamo->estado !== 'aprobado' && $prestamo->estado !== 'pendiente') {
             return $this->app->json(['error' => 'El préstamo debe estar pendiente o aprobado para poder activarse'], 400);

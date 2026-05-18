@@ -1,10 +1,30 @@
 vendor/
 .vscode/
+.cursor/
+.gemini/
+
+# Configuración real (contiene contraseñas y credenciales)
 app/config/config.php
-composer.lock
-.vagrant/
-.runway-creds.json
-inventarioutc-backend-2da967ce4dd3.json
+
+# Credenciales de Google Drive (Service Account — NUNCA subir al repo)
+app/config/*.json
+
+# Archivos OAuth legacy (ya no se usan)
+oauth_token.json
 oauth2_token.json
 oauth2_credentials.json
 oauth2_credentials.json.json
+google_auth.php
+
+# Archivos de prueba temporales
+test_drive.php
+test_*.php
+
+# Vagrant / Docker / entornos locales
+.vagrant/
+.runway-creds.json
+composer.lock
+
+# Logs y caché
+app/log/*.html
+app/cache/

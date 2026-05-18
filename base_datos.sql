@@ -250,7 +250,7 @@ CREATE TABLE bienes (
     estado_fisico_oficial   CHAR(1)         CHECK (estado_fisico_oficial IN ('B','R','M')),
     espacio_id              INTEGER         REFERENCES espacios(id),
     edificio_id             INTEGER         NOT NULL REFERENCES edificios(id),
-    responsable_id          INTEGER         REFERENCES usuarios(id),
+    responsable_id          INTEGER         REFERENCES usuarios(id) ON DELETE SET NULL,
     -- CAMPO NUEVO v4.0: elegido por la secretaria al registrar el bien.
     -- Determina qué adscripción y num_profesor se usan para generar num_resguardo.
     -- 'edificio' → bienes en salones / laboratorios
@@ -685,6 +685,141 @@ CREATE TRIGGER trg_actualizar_timestamps_bienes
     BEFORE UPDATE ON bienes
     FOR EACH ROW
     EXECUTE FUNCTION fn_actualizar_timestamps();
+
+-- -----------------------------------------------------------------------------
+-- TRIGGER: trg_desvincular_bienes_inactivos
+-- Si un usuario (profesor) se da de baja lógica (activo = FALSE), sus bienes
+-- asignados quedan sin responsable (NULL) para que sean reasignados manualmente.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_desvincular_bienes_inactivos()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.activo = FALSE AND OLD.activo = TRUE THEN
+        UPDATE bienes
+        SET responsable_id = NULL
+        WHERE responsable_id = NEW.id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_desvincular_bienes_inactivos
+    AFTER UPDATE ON usuarios
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_desvincular_bienes_inactivos();
+
+-- -----------------------------------------------------------------------------
+-- TRIGGER: trg_sincronizar_resguardos
+-- Sincroniza la tabla 'resguardos' con 'bienes.responsable_id'.
+-- Si se asigna un bien a alguien nuevo, crea el resguardo histórico.
+-- Si se le quita, cierra el resguardo con fecha_liberacion actual.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_sincronizar_resguardos()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Caso 1: Se inserta un bien nuevo ya con un responsable
+    IF TG_OP = 'INSERT' AND NEW.responsable_id IS NOT NULL THEN
+        INSERT INTO resguardos (bien_id, usuario_id, fecha_asignacion, activo)
+        VALUES (NEW.id, NEW.responsable_id, NOW(), TRUE);
+    END IF;
+
+    -- Caso 2: Se actualiza el responsable de un bien existente
+    IF TG_OP = 'UPDATE' AND NEW.responsable_id IS DISTINCT FROM OLD.responsable_id THEN
+        -- 2.1 Si tenía un responsable anterior, cerramos su resguardo
+        IF OLD.responsable_id IS NOT NULL THEN
+            UPDATE resguardos
+            SET fecha_liberacion = NOW(), activo = FALSE
+            WHERE bien_id = NEW.id AND activo = TRUE;
+        END IF;
+
+        -- 2.2 Si tiene un responsable nuevo, le abrimos un nuevo resguardo
+        IF NEW.responsable_id IS NOT NULL THEN
+            INSERT INTO resguardos (bien_id, usuario_id, fecha_asignacion, activo)
+            VALUES (NEW.id, NEW.responsable_id, NOW(), TRUE);
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_sincronizar_resguardos
+    AFTER INSERT OR UPDATE OF responsable_id ON bienes
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_sincronizar_resguardos();
+
+    -- =============================================================================
+-- TRIGGER: MOVER BIENES DURANTE PRÉSTAMOS
+-- =============================================================================
+-- Este trigger mueve físicamente los bienes al espacio y responsable destino 
+-- cuando un préstamo es aceptado (pasa a 'activo'), y los devuelve al origen 
+-- cuando finaliza (pasa a 'devuelto').
+
+CREATE OR REPLACE FUNCTION fn_mover_bienes_prestamo()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Cuando el préstamo es ACEPTADO (pasa a activo)
+    IF NEW.estado = 'activo' AND OLD.estado != 'activo' THEN
+        UPDATE bienes
+        SET espacio_id = NEW.espacio_destino_id,
+            responsable_id = NEW.receptor_id
+        WHERE id IN (SELECT bien_id FROM prestamo_bienes WHERE prestamo_id = NEW.id);
+    END IF;
+
+    -- Cuando el préstamo es TERMINADO (pasa a devuelto)
+    IF NEW.estado = 'devuelto' AND OLD.estado != 'devuelto' THEN
+        UPDATE bienes
+        SET espacio_id = NEW.espacio_origen_id,
+            responsable_id = NEW.solicitante_id
+        WHERE id IN (SELECT bien_id FROM prestamo_bienes WHERE prestamo_id = NEW.id);
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_mover_bienes_prestamo ON prestamos;
+CREATE TRIGGER trg_mover_bienes_prestamo
+AFTER UPDATE OF estado ON prestamos
+FOR EACH ROW
+EXECUTE FUNCTION fn_mover_bienes_prestamo();
+
+-- =============================================================================
+-- TRIGGER: MOVER BIENES AL AGREGAR A UN PRÉSTAMO YA ACTIVO (EJ. EXTERNOS)
+-- =============================================================================
+-- Los préstamos externos suelen crearse directamente en estado 'activo'.
+-- El trigger anterior solo funciona al "cambiar" de estado (UPDATE).
+-- Este nuevo trigger se asegura de mover el bien en el instante en que se
+-- inserta el detalle del préstamo (prestamo_bienes) si el préstamo ya es activo.
+
+CREATE OR REPLACE FUNCTION fn_mover_bien_insert_prestamo()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_estado VARCHAR(20);
+    v_destino_id INTEGER;
+    v_receptor_id INTEGER;
+BEGIN
+    SELECT estado, espacio_destino_id, receptor_id 
+    INTO v_estado, v_destino_id, v_receptor_id
+    FROM prestamos WHERE id = NEW.prestamo_id;
+
+    -- Si el préstamo se creó directamente como activo (como los externos)
+    IF v_estado = 'activo' THEN
+        UPDATE bienes
+        SET espacio_id = v_destino_id,
+            responsable_id = v_receptor_id
+        WHERE id = NEW.bien_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_mover_bien_insert_prestamo ON prestamo_bienes;
+CREATE TRIGGER trg_mover_bien_insert_prestamo
+AFTER INSERT ON prestamo_bienes
+FOR EACH ROW
+EXECUTE FUNCTION fn_mover_bien_insert_prestamo();
 
 -- =============================================================================
 -- 14. DATOS INICIALES

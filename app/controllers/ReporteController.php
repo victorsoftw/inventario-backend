@@ -216,15 +216,25 @@ class ReporteController {
             ]
         );
 
-        $pdfService = new PdfService();
-        $pdfPath    = $pdfService->generateFromHtml($html, 'movimientos_' . time());
-        
-        // Descarga directa
+        $pdfService  = new PdfService();
+        $filename    = 'Movimientos_' . date('Ymd') . '_' . time() . '.pdf';
+        $pdfPath     = $pdfService->generateFromHtml($html, 'movimientos_' . time());
+
+        // Subir a Drive en pdfs/movimientos/ (sin interrumpir si falla)
+        try {
+            $driveLink = $this->subirADrive($pdfPath, $filename, 'application/pdf', 'pdfs/movimientos');
+        } catch (\Throwable $driveErr) {
+            $driveLink = null;
+            error_log('[ReporteController::movimientosInternos] Drive error: ' . $driveErr->getMessage());
+        }
+
+        // Descarga directa al navegador
         header('Content-Type: application/pdf');
-        header('Content-Disposition: attachment; filename="Movimientos_Internos_' . date('Ymd') . '.pdf"');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Content-Length: ' . filesize($pdfPath));
+        if ($driveLink) header('X-Drive-Link: ' . $driveLink);
         readfile($pdfPath);
-        unlink($pdfPath); // Borrar temporal
+        @unlink($pdfPath);
         exit;
     }
 
@@ -317,14 +327,42 @@ class ReporteController {
     // GET /api/reportes/prestamo/{prestamo_id}
     // ----------------------------------------------------------------
     public function comprobantePrestamo($prestamo_id) {
-        // v4.0: prestamos ya no tiene 'autorizadoPor', 'folio', ni 'pdf_url'
-        // La relación 'bienes' retorna Bien directamente (no pivot con ->bien)
+        // Si ya existe pdf_ruta en BD, devolver el link existente sin duplicar en Drive
+        $prestamo = Prestamo::find($prestamo_id);
+        if (!$prestamo) {
+            return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+        }
+
+        if (!empty($prestamo->pdf_ruta)) {
+            return $this->app->json([
+                'message'     => 'Comprobante de Préstamo ya generado',
+                'drive_link'  => $prestamo->pdf_ruta,
+                'prestamo_id' => $prestamo_id,
+            ], 200);
+        }
+
+        $driveLink = $this->generarPdfPrestamoYGuardar($prestamo_id);
+
+        return $this->app->json([
+            'message'     => 'Comprobante de Préstamo generado',
+            'drive_link'  => $driveLink,
+            'prestamo_id' => $prestamo_id,
+            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive',
+        ], 200);
+    }
+
+    public function generarPdfPrestamoYGuardar($prestamo_id) {
         $prestamo = Prestamo::with([
             'solicitante', 'receptor',
             'bienes'
         ])->find($prestamo_id);
 
-        if (!$prestamo) return $this->app->json(['error' => 'Préstamo no encontrado'], 404);
+        if (!$prestamo) return false;
+
+        // Si ya tiene PDF guardado en Drive, no duplicar — devolver el link existente
+        if (!empty($prestamo->pdf_ruta)) {
+            return $prestamo->pdf_ruta;
+        }
 
         $bienes = $prestamo->bienes->map(fn($b) => [
             'num_inventario' => $b->num_inventario ?? 'N/A',
@@ -337,12 +375,44 @@ class ReporteController {
             'espacio_nombre' => $b->espacio->nombre ?? 'N/A',
         ])->toArray();
 
+        $responsableBaja = [
+            'nombre'             => $prestamo->solicitante ? $prestamo->solicitante->nombre : '',
+            'apellidos'          => $prestamo->solicitante ? $prestamo->solicitante->apellidos : '',
+            'adscripcion_nombre' => 'N/A',
+            'puesto'             => 'N/A',
+            'num_adscripcion'    => 'N/A',
+            'num_resguardo'      => 'N/A',
+            'folio_siia'         => 'N/A'
+        ];
+
+        if ($prestamo->destino_externo) {
+            $responsableAlta = [
+                'nombre'             => $prestamo->responsable_externo ?? 'Externo',
+                'apellidos'          => '',
+                'adscripcion_nombre' => $prestamo->destino_descripcion ?? 'N/A',
+                'puesto'             => 'Externo',
+                'num_adscripcion'    => 'N/A',
+                'num_resguardo'      => 'N/A',
+                'folio_siia'         => 'N/A'
+            ];
+        } else {
+            $responsableAlta = [
+                'nombre'             => $prestamo->receptor ? $prestamo->receptor->nombre : 'Sistema',
+                'apellidos'          => $prestamo->receptor ? $prestamo->receptor->apellidos : '',
+                'adscripcion_nombre' => 'N/A',
+                'puesto'             => 'N/A',
+                'num_adscripcion'    => 'N/A',
+                'num_resguardo'      => 'N/A',
+                'folio_siia'         => 'N/A'
+            ];
+        }
+
         $html = $this->renderView(
             __DIR__ . '/../views/pdf_movimientos.php',
             [
                 'fecha'           => date('d/m/Y'),
-                'responsableBaja' => ['nombre' => $prestamo->solicitante->nombre ?? '', 'apellidos' => $prestamo->solicitante->apellidos ?? '', 'adscripcion_nombre' => 'N/A', 'puesto' => 'N/A', 'num_adscripcion' => 'N/A', 'num_resguardo' => 'N/A', 'folio_siia' => 'N/A'],
-                'responsableAlta' => ['nombre' => $prestamo->receptor->nombre ?? 'Sistema', 'apellidos' => $prestamo->receptor->apellidos ?? '', 'adscripcion_nombre' => 'N/A', 'puesto' => 'N/A', 'num_adscripcion' => 'N/A', 'num_resguardo' => 'N/A', 'folio_siia' => 'N/A'],
+                'responsableBaja' => $responsableBaja,
+                'responsableAlta' => $responsableAlta,
                 'motivo'          => 'prestamo',
                 'observaciones'   => $prestamo->observaciones,
                 'bienes'          => $bienes,
@@ -351,20 +421,14 @@ class ReporteController {
 
         $pdfService = new PdfService();
         $pdfPath    = $pdfService->generateFromHtml($html, 'prestamo_' . $prestamo_id);
-        // v4.0: prestamos.pdf_ruta (no pdf_url), y no existe el campo 'folio'
         $driveLink  = $this->subirADrive($pdfPath, 'Prestamo_' . $prestamo_id . '_' . date('Ymd') . '.pdf', 'application/pdf', 'pdfs/comprobantes');
 
         if ($driveLink) {
-            $prestamo->pdf_ruta = $driveLink;  // v4.0: campo correcto es pdf_ruta
+            $prestamo->pdf_ruta = $driveLink;
             $prestamo->save();
         }
 
-        return $this->app->json([
-            'message'     => 'Comprobante de Préstamo generado',
-            'drive_link'  => $driveLink,
-            'prestamo_id' => $prestamo->id,
-            'advertencia' => $driveLink ? null : 'No se pudo subir a Drive (falta configurar google-credentials.json)',
-        ], 200);
+        return $driveLink;
     }
     // ----------------------------------------------------------------
     // REPORTES EXCEL DIRECTOR

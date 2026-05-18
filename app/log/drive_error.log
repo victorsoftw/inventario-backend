@@ -1,0 +1,9 @@
+[2026-05-17 23-51-33] DRIVE ERROR: Drive/Storage error al registrar bien 061100270922113: Drive API [storageQuotaExceeded]: Service Accounts do not have storage quota. Leverage shared drives (https://developers.google.com/workspace/drive/api/guides/about-shareddrives), or use OAuth delegation (http://support.google.com/a/answer/7281227) instead.
+→ El Service Account no tiene cuota de almacenamiento propia.
+→ SOLUCIÓN: Comparte la carpeta de Drive con inventario-backend@inventarioutc-backend.iam.gserviceaccount.com como Editor.
+[2026-05-17 23-53-45] DRIVE ERROR: Drive/Storage error al registrar bien 010100010914252: Drive API [storageQuotaExceeded]: Service Accounts do not have storage quota. Leverage shared drives (https://developers.google.com/workspace/drive/api/guides/about-shareddrives), or use OAuth delegation (http://support.google.com/a/answer/7281227) instead.
+→ El Service Account no tiene cuota de almacenamiento propia.
+→ SOLUCIÓN: Comparte la carpeta de Drive con inventario-backend@inventarioutc-backend.iam.gserviceaccount.com como Editor.
+[2026-05-18 00-55-28] DRIVE ERROR: Drive/Storage error al registrar bien 061100310983293: Drive API [storageQuotaExceeded]: Service Accounts do not have storage quota. Leverage shared drives (https://developers.google.com/workspace/drive/api/guides/about-shareddrives), or use OAuth delegation (http://support.google.com/a/answer/7281227) instead.
+→ El Service Account no tiene cuota de almacenamiento propia.
+→ SOLUCIÓN: Comparte la carpeta de Drive con inventario-backend@inventarioutc-backend.iam.gserviceaccount.com como Editor.
