@@ -310,17 +310,18 @@ class BienController {
 
     /**
      * DELETE /api/bienes/{id}
-     * Elimina un bien del sistema.
-     * Usa soft-delete: marca como inactivo y dado_de_baja=true para conservar
-     * el historial de préstamos y auditoría. Solo Admin/Secretaria pueden usarlo.
+     * Elimina físicamente un bien del sistema junto con sus registros dependientes.
+     * Solo Admin/Secretaria pueden usarlo. Para borrado lógico usar el botón "Desactivar".
      *
-     * Si el bien tiene préstamos activos, rechaza la eliminación.
+     * Si el bien tiene préstamos activos (pendiente/activo), rechaza la eliminación.
      */
     public function destroy($id) {
         $bien = Bien::find($id);
         if (!$bien) {
             return $this->app->json(['error' => 'Bien no encontrado'], 404);
         }
+
+        $db = \Illuminate\Database\Capsule\Manager::table('prestamo_bienes');
 
         // Verificar que no tenga préstamos activos
         $prestamosActivos = \Illuminate\Database\Capsule\Manager::table('prestamo_bienes')
@@ -336,8 +337,17 @@ class BienController {
         }
 
         try {
-            // El usuario solicitó borrar el registro físicamente desde el botón de borrar.
-            // Para el borrado lógico ya tienen el botón de desactivar.
+            // Borrar registros dependientes en orden para respetar las FKs
+            \Illuminate\Database\Capsule\Manager::table('resguardos')
+                ->where('bien_id', $id)->delete();
+
+            \Illuminate\Database\Capsule\Manager::table('movimientos_internos')
+                ->where('bien_id', $id)->delete();
+
+            \Illuminate\Database\Capsule\Manager::table('prestamo_bienes')
+                ->where('bien_id', $id)->delete();
+
+            // Borrado físico del bien
             $bien->delete();
 
             return $this->app->json([
