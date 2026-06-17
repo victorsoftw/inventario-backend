@@ -198,6 +198,15 @@ $router->group('/api', function(Router $router) use ($app) {
         // multipart/form-data con campo "imagen" (JPEG/PNG/WEBP, máx 5MB)
         // Sube a Drive y guarda la URL en bienes.imagen_ruta
         $router->post('/@id:[0-9]+/imagen',         [ new BienController($app), 'uploadImagen' ]);   // subir foto del bien
+
+        // --- PÉRDIDA Y REEMPLAZO ---
+        // PATCH /bienes/{id}/perdido → profesor reporta bien perdido (notifica a secretaria)
+        //                            → secretaria/admin marca directamente como perdido
+        $router->patch('/@id:[0-9]+/perdido',        [ new BienController($app), 'reportarPerdido' ]); // reportar pérdida
+
+        // POST /bienes/{id}/reemplazar → da de baja el bien y activa uno de bodega en su lugar
+        // Solo secretaria/admin (la validación de rol se hace vía AdminOrSecretariaMiddleware en grupo anidado)
+        $router->post('/@id:[0-9]+/reemplazar',      [ new BienController($app), 'reemplazar' ]);      // reemplazo por baja
     }, [ JwtMiddleware::class ]);
 
     // ========================================================================
@@ -298,15 +307,24 @@ $router->group('/api', function(Router $router) use ($app) {
         $router->get('/mi-perfil', [ new UsuarioController($app), 'miPerfil' ]);
 
         // Módulo 4: Consulta Responsables Espacio (Ve sus laboratorios asignados)
-        $router->get('/mis-espacios', [ new EspacioController($app), 'index' ]);
+        $router->get('/mis-espacios', [ new EspacioController($app), 'misEspacios' ]);
         
         // Módulo 5: Ver sus Bienes a Resguardo ?contexto_resguardo=edificio/carrera
-        $router->get('/mis-bienes', [ new BienController($app), 'index' ]);
+        $router->get('/mis-bienes', [ new BienController($app), 'misBienes' ]);
         
         // Módulo 6: Préstamos Entre Profesores
         $router->post('/prestamos/solicitar', [ new PrestamoController($app), 'store' ]);
         $router->get('/prestamos/historial', [ new PrestamoController($app), 'index' ]);
     }, [ JwtMiddleware::class ]);
+
+    // ========================================================================
+    // ÁREA: SECRETARIA (Vista Personal)
+    // ========================================================================
+    $router->group('/secretaria', function() use ($router, $app) {
+        $router->get('/mi-perfil', [ new UsuarioController($app), 'miPerfil' ]);
+        $router->get('/mis-espacios', [ new EspacioController($app), 'misEspacios' ]);
+        $router->get('/mis-bienes', [ new BienController($app), 'misBienes' ]);
+    }, [ JwtMiddleware::class, AdminOrSecretariaMiddleware::class ]);
 
     // ========================================================================
     // ÁREA: DIRECTOR (Restringido - Solo Lectura General) 

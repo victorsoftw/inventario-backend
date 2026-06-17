@@ -25,22 +25,29 @@ class Bien extends BaseModel {
         'espacio_id',
         'edificio_id',
         'responsable_id',
-        'contexto_resguardo',    // <--- V4 Nuevo — 'edificio' | 'carrera'
+        'contexto_resguardo',     // V4 Nuevo — 'edificio' | 'carrera'
         // folio_siia_id: NO se asigna desde el controlador. Lo gestiona el trigger de BD.
-        'num_resguardo',         // Auto-Generado por DB Trigger
+        'num_resguardo',          // Auto-Generado por DB Trigger
         'imagen_ruta',
         'nfc_uid',
         'qr_codigo',
         'codigo_barras',
         'activo',
         'dado_de_baja',
-        'registrado_por'
+        'registrado_por',
+        // Campos de pérdida (migración 2026-06)
+        'perdido',
+        'fecha_reporte_perdida',
+        'reportado_por_id',
+        'observaciones_perdida',
     ];
 
     protected $casts = [
-        'activo' => 'boolean',
+        'activo'       => 'boolean',
         'dado_de_baja' => 'boolean',
-        'costo' => 'float',
+        'perdido'      => 'boolean',
+        'costo'        => 'float',
+        // fecha_reporte_perdida se guarda y lee como string ISO — no requiere cast Carbon
     ];
 
     public function articulo() {
@@ -69,5 +76,9 @@ class Bien extends BaseModel {
 
     public function responsable() {
         return $this->belongsTo(Usuario::class, 'responsable_id');
+    }
+
+    public function reportadoPor() {
+        return $this->belongsTo(Usuario::class, 'reportado_por_id');
     }
 }

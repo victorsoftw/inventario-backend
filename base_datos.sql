@@ -269,6 +269,15 @@ CREATE TABLE bienes (
     -- buscando en profesor_identificadores WHERE usuario_id = responsable_id
     -- AND contexto = contexto_resguardo.
     num_resguardo           VARCHAR(30)     UNIQUE,
+    -- CAMPOS DE PÉRDIDA (migración 2026-06)
+    -- perdido = TRUE cuando un bien ha sido reportado como perdido
+    -- fecha_reporte_perdida: cuándo se registró la pérdida
+    -- reportado_por_id: quién lo reportó (profesor o secretaria)
+    -- observaciones_perdida: notas sobre el incidente
+    perdido                 BOOLEAN         DEFAULT FALSE,
+    fecha_reporte_perdida   TIMESTAMPTZ,
+    reportado_por_id        INTEGER         REFERENCES usuarios(id),
+    observaciones_perdida   TEXT,
     activo                  BOOLEAN         DEFAULT TRUE,
     dado_de_baja            BOOLEAN         DEFAULT FALSE,
     registrado_por          INTEGER         REFERENCES usuarios(id),
@@ -349,13 +358,15 @@ CREATE TABLE notificaciones (
     -- CAMBIO v6.0: se agregan dos tipos nuevos:
     --   'aviso_director'   → notificación solo informativa para el director (sin acción)
     --   'formato_secretaria' → notificación a la secretaria con el formato listo para imprimir
+    -- CAMBIO 2026-06: se agrega 'bien_perdido' → notifica a secretaria cuando un profesor reporta pérdida
     tipo                VARCHAR(50)     NOT NULL CHECK (tipo IN (
                             'nuevo_prestamo',
                             'prestamo_devuelto',
                             'prestamo_vencido',
                             'prestamo_entre_profesores',
                             'aviso_director',
-                            'formato_secretaria'
+                            'formato_secretaria',
+                            'bien_perdido'
                         )),
     titulo              VARCHAR(200)    NOT NULL,
     mensaje             TEXT            NOT NULL,
@@ -458,6 +469,8 @@ CREATE INDEX idx_profesor_identificadores_usuario  ON profesor_identificadores(u
 CREATE INDEX idx_profesor_identificadores_contexto ON profesor_identificadores(contexto);
 CREATE INDEX idx_folios_siia_usuario               ON folios_siia(usuario_id);
 CREATE INDEX idx_folios_siia_contexto              ON folios_siia(contexto);
+-- ÍNDICE PARCIAL de pérdida (migración 2026-06): solo escanea filas perdidas
+CREATE INDEX idx_bienes_perdido ON bienes(perdido) WHERE perdido = TRUE;
 
 -- =============================================================================
 -- 13. TRIGGERS

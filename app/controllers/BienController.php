@@ -61,6 +61,19 @@ class BienController {
         return $this->app->json(['data' => $bienes], 200);
     }
 
+    public function misBienes() {
+        $user = $this->app->request()->data->user ?? null;
+        if (!$user) {
+            return $this->app->json(['error' => 'No autenticado'], 401);
+        }
+
+        $query = Bien::with(['articulo', 'marca', 'modelo', 'tipoBien', 'espacio', 'edificio', 'responsable'])
+            ->where('responsable_id', $user->user_id);
+
+        $bienes = $query->get();
+        return $this->app->json(['data' => $bienes], 200);
+    }
+
     public function show($id) {
         $bien = Bien::with(['articulo.familia.serie', 'marca', 'modelo', 'tipoBien', 'espacio', 'edificio', 'responsable'])->find($id);
         if (!$bien) return $this->app->json(['error' => 'Bien no encontrado'], 404);
@@ -612,4 +625,159 @@ class BienController {
 
         return $this->app->json(['data' => $bien], 200);
     }
-}
+
+    /**
+     * PATCH /api/bienes/{id}/perdido
+     * Marca un bien como perdido.
+     * - Profesor: solo puede reportar bienes donde él es responsable_id.
+     *   Al reportar, se intenta notificar a todas las secretarias (bien_perdido).
+     * - Secretaria/Admin: puede marcar cualquier bien como perdido directamente.
+     * Body: { observaciones_perdida?: string }
+     */
+    public function reportarPerdido($id) {
+        $request = $this->app->request();
+        $data    = json_decode($request->getBody(), true);
+        if (!is_array($data)) $data = [];
+        $user    = $request->data->user ?? null;
+
+        $bien = Bien::find($id);
+        if (!$bien) {
+            return $this->app->json(['error' => 'Bien no encontrado'], 404);
+        }
+
+        // Profesor: solo puede reportar sus propios bienes
+        if ($user && $user->rol === 'profesor') {
+            if ((int)$bien->responsable_id !== (int)$user->user_id) {
+                return $this->app->json(['error' => 'Solo puedes reportar bienes que están bajo tu resguardo'], 403);
+            }
+        }
+
+        try {
+            // Usar date() de PHP puro — now() es helper de Laravel y no existe en FlightPHP
+            $bien->perdido               = true;
+            $bien->fecha_reporte_perdida = date('Y-m-d H:i:s');
+            $bien->reportado_por_id      = $user ? (int)$user->user_id : null;
+            if (isset($data['observaciones_perdida'])) {
+                $bien->observaciones_perdida = trim((string)$data['observaciones_perdida']);
+            }
+            $bien->save();
+
+            // Intentar notificar a secretarias — si el CHECK de la BD aún no fue actualizado,
+            // el bien ya quedó guardado correctamente; solo se omite la notificación.
+            $advertencia = null;
+            if ($user && $user->rol === 'profesor') {
+                try {
+                    $secretarias = \app\models\Usuario::whereHas('rol', function($q) {
+                        $q->where('nombre', 'secretaria');
+                    })->where('activo', true)->get();
+
+                    foreach ($secretarias as $sec) {
+                        $notif                 = new \app\models\Notificacion();
+                        $notif->destinatario_id = $sec->id;
+                        $notif->tipo            = 'bien_perdido';
+                        $notif->titulo          = 'Bien reportado como perdido: ' . $bien->num_inventario;
+                        $notif->mensaje         = 'El profesor (id=' . $user->user_id . ') reportó como perdido el bien '
+                            . $bien->num_inventario . ' — ' . $bien->descripcion . '.'
+                            . (!empty($data['observaciones_perdida']) ? ' Observaciones: ' . $data['observaciones_perdida'] : '');
+                        $notif->canal           = 'app';
+                        $notif->save();
+                    }
+                } catch (\Throwable $ne) {
+                    // La notificación falló (ej. CHECK constraint pendiente en la BD)
+                    // pero el bien ya fue marcado como perdido correctamente.
+                    $advertencia = 'Bien guardado, pero la notificación a secretaria no pudo enviarse: ' . $ne->getMessage();
+                    error_log('[BienController::reportarPerdido] Notificación fallida: ' . $ne->getMessage());
+                }
+            }
+
+            $bien->refresh();
+            $response = [
+                'message' => 'Bien marcado como perdido correctamente',
+                'data'    => $bien,
+            ];
+            if ($advertencia) {
+                $response['advertencia_notificacion'] = $advertencia;
+            }
+            return $this->app->json($response, 200);
+
+        } catch (Exception $e) {
+            return $this->app->json(['error' => 'Error al marcar bien como perdido: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * POST /api/bienes/{id}/reemplazar
+     * Da de baja el bien actual (estado físico muy malo) y activa un bien de bodega
+     * como su reemplazo en el mismo espacio y con el mismo responsable.
+     *
+     * Body: {
+     *   bien_nuevo_id:  integer   — ID del bien de bodega que tomará el lugar
+     *   motivo:         string    — descripción del motivo de baja (opcional)
+     * }
+     *
+     * Lógica:
+     *   1. Bien actual → dado_de_baja = true, activo = false
+     *   2. Bien nuevo  → espacio_id y responsable_id del bien actual,
+     *                    contexto_resguardo del bien actual, activo = true
+     */
+    public function reemplazar($id) {
+        $request = $this->app->request();
+        $data    = json_decode($request->getBody(), true) ?? [];
+
+        if (empty($data['bien_nuevo_id'])) {
+            return $this->app->json(['error' => 'El campo bien_nuevo_id es requerido'], 400);
+        }
+
+        $bienBaja = Bien::find($id);
+        if (!$bienBaja) {
+            return $this->app->json(['error' => 'Bien a dar de baja no encontrado'], 404);
+        }
+
+        $bienNuevo = Bien::find((int)$data['bien_nuevo_id']);
+        if (!$bienNuevo) {
+            return $this->app->json(['error' => 'Bien de reemplazo no encontrado'], 404);
+        }
+
+        // El bien nuevo debe estar activo y sin responsable asignado (en bodega)
+        if ($bienNuevo->responsable_id !== null) {
+            return $this->app->json([
+                'error' => 'El bien de reemplazo ya tiene un responsable asignado y no está disponible en bodega'
+            ], 409);
+        }
+
+        try {
+            \Illuminate\Database\Capsule\Manager::beginTransaction();
+
+            // 1. Dar de baja el bien actual
+            $bienBaja->dado_de_baja = true;
+            $bienBaja->activo       = false;
+            if (!empty($data['motivo'])) {
+                $bienBaja->observaciones_perdida = $data['motivo'];
+            }
+            $bienBaja->save();
+
+            // 2. Activar el bien nuevo en el mismo lugar y con el mismo responsable
+            $bienNuevo->espacio_id          = $bienBaja->espacio_id;
+            $bienNuevo->edificio_id         = $bienBaja->edificio_id;
+            $bienNuevo->responsable_id      = $bienBaja->responsable_id;
+            $bienNuevo->contexto_resguardo  = $bienBaja->contexto_resguardo;
+            $bienNuevo->activo              = true;
+            $bienNuevo->save();
+
+            \Illuminate\Database\Capsule\Manager::commit();
+
+            $bienNuevo->refresh();
+            $bienNuevo->load(['articulo', 'marca', 'modelo', 'espacio', 'edificio', 'responsable']);
+
+            return $this->app->json([
+                'message'    => 'Bien reemplazado exitosamente',
+                'bien_baja'  => ['id' => $bienBaja->id, 'num_inventario' => $bienBaja->num_inventario, 'dado_de_baja' => true],
+                'bien_nuevo' => $bienNuevo,
+            ], 200);
+
+        } catch (Exception $e) {
+            \Illuminate\Database\Capsule\Manager::rollBack();
+            return $this->app->json(['error' => 'Error al reemplazar bien: ' . $e->getMessage()], 500);
+        }
+    }
+}

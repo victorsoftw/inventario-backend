@@ -83,7 +83,7 @@ class EspacioController {
             return $this->app->json(['error' => 'edificio_id, nombre y tipo son requeridos'], 400);
         }
 
-        $tiposValidos = ['aula', 'laboratorio', 'cubiculo', 'otro'];
+        $tiposValidos = ['aula', 'laboratorio', 'cubiculo', 'oficina', 'recepcion', 'otro'];
         if (!in_array($data['tipo'], $tiposValidos)) {
             return $this->app->json([
                 'error' => 'Tipo inválido. Valores permitidos: ' . implode(', ', $tiposValidos)
